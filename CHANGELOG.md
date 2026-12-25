@@ -7,6 +7,8 @@
 - The code is now a package (`src/deeds_mcp/`) with a `deeds-mcp` console script, a test suite, a bundle build script
   and CI. Tool behaviour is unchanged: the new package gave identical results to the previous single-file server on
   353 calls over 50 circuits.
+- Released under the MIT License.
+- The Claude Desktop extension has a setting for the location of `DeedsDCS.exe`.
 
 ## 0.3.0
 

@@ -8,7 +8,9 @@ version = "0.3.1"
 description = "MCP server to read, check, simulate, draw and create circuits for the DEEDS (Deeds-DcS) digital circuit simulator."
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{ name = "Maxell" }]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "maxellmilay" }]
 keywords = ["mcp", "model-context-protocol", "deeds", "digital-logic", "logic-design", "circuit-simulator"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -18,10 +20,14 @@ classifiers = [
   "Topic :: System :: Hardware",
 ]
 dependencies = ["mcp>=1.2,<2", "pillow>=10"]
-# license: not chosen yet; add `license = "..."` and a LICENSE file before publishing.
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/maxellmilay/deeds-mcp"
+Issues = "https://github.com/maxellmilay/deeds-mcp/issues"
+Changelog = "https://github.com/maxellmilay/deeds-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 deeds-mcp = "deeds_mcp.server:main"
@@ -30,7 +36,7 @@ deeds-mcp = "deeds_mcp.server:main"
 packages = ["src/deeds_mcp"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "tools", "docs", "README.md", "CHANGELOG.md", "pyproject.toml"]
+include = ["src", "tests", "tools", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

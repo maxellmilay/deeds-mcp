@@ -5,12 +5,22 @@
   "version": "0.3.1",
   "description": "Read, check, simulate, draw and create DEEDS .pbs circuits: gates, latches, flip-flops, clocks, library parts and timing diagrams.",
   "long_description": "Works with DEEDS (Deeds-DcS) circuit files. Reads and writes .pbs files directly and simulates them with its own engine, so only open_in_deeds and deeds_report need DEEDS installed (Windows). Unofficial; not affiliated with DEEDS.",
-  "author": { "name": "Maxell" },
+  "author": { "name": "maxellmilay" },
+  "license": "MIT",
   "keywords": ["deeds", "digital logic", "logic design", "circuit simulator", "flip-flops"],
   "server": {
     "type": "uv",
     "entry_point": "server/main.py",
-    "mcp_config": { "command": "uv", "args": ["run", "--directory", "${__dirname}", "server/main.py"] }
+    "mcp_config": { "command": "uv", "args": ["run", "--directory", "${__dirname}", "server/main.py"], "env": { "DEEDS_EXE": "${user_config.deeds_exe}" } }
+  },
+  "user_config": {
+    "deeds_exe": {
+      "type": "string",
+      "title": "DEEDS program (optional)",
+      "description": "Full path to DeedsDCS.exe. Only open_in_deeds and deeds_report use it (Windows).",
+      "default": "C:\\Program Files (x86)\\DeedsSuite\\DeedsDCS.exe",
+      "required": false
+    }
   },
   "tools": [
     { "name": "list_circuits", "description": "List DEEDS .pbs circuit files under a folder." },
