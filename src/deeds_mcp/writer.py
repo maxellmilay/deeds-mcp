@@ -6,7 +6,7 @@ import itertools
 import re
 import struct
 
-from .app import mcp
+from .app import WRITES_NEW_FILE, mcp
 from .pbs import CLOCK, Circuit, GATES, INPUT, JUNCTION, NOT, OUTPUT, WIRE
 
 
@@ -358,7 +358,7 @@ def summary(path: Path) -> dict:
             "note": "Unstamped file in DEEDS format 1.036. DEEDS converts it when you save it."}
 
 
-@mcp.tool()
+@mcp.tool(title="Create circuit", annotations=WRITES_NEW_FILE)
 def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dict[str, str],
                    clocks: list[str] = [], flipflops: list[dict] = [], sequences: dict[str, list[float]] = {},
                    clock_period_ns: int = 200) -> dict:
@@ -412,7 +412,7 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
     return summary(p)
 
 
-@mcp.tool()
+@mcp.tool(title="Edit circuit", annotations=WRITES_NEW_FILE)
 def edit_circuit(path: str, new_path: str, set_gates: list[dict] = [], remove_gates: list[str] = [],
                  add_inputs: list[str] = [], remove_inputs: list[str] = [],
                  set_outputs: dict[str, str] = {}, remove_outputs: list[str] = []) -> dict:
@@ -450,7 +450,7 @@ def edit_circuit(path: str, new_path: str, set_gates: list[dict] = [], remove_ga
     return summary(p)
 
 
-@mcp.tool()
+@mcp.tool(title="Rename labels", annotations=WRITES_NEW_FILE)
 def rename_labels(path: str, new_path: str, changes: dict[str, str]) -> dict:
     """Rename switches/outputs in a copy of any circuit: {"old": "new"}. All else, stamps included, is unchanged."""
     c, p = Circuit(path), new_file(new_path)

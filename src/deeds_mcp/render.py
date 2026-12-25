@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import math
 
-from .app import mcp
+from .app import WRITES_NEW_FILE, mcp
 from .pbs import Circuit, GATES, LIB, Part
 
 
@@ -122,7 +122,7 @@ def _part_shapes(part: Part) -> list:
     return out
 
 
-@mcp.tool()
+@mcp.tool(title="Draw schematic", annotations=WRITES_NEW_FILE)
 def render_circuit(path: str, out_svg: str, out_png: str = "", scale: int = 6) -> dict:
     """Draw a .pbs circuit as a schematic: SVG (always) and optionally a PNG. Never overwrites.
 

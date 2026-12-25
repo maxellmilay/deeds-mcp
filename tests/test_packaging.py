@@ -41,6 +41,8 @@ def test_built_bundle_contains_the_package_and_a_dependency_only_pyproject(tmp_p
     out = runpy.run_path(str(ROOT / "tools/build_mcpb.py"))["main"]()
     names = set(zipfile.ZipFile(out).namelist())
     assert {"manifest.json", "LICENSE", "pyproject.toml", "server/main.py", "src/deeds_mcp/server.py", "src/deeds_mcp/pbs.py"} <= names
+    manifest = json.loads(zipfile.ZipFile(out).read("manifest.json"))
+    assert {manifest["icon"], *manifest["screenshots"], "src/deeds_mcp/icon.png"} <= names
     pyproject = zipfile.ZipFile(out).read("pyproject.toml").decode()
     assert "build-system" not in pyproject and "mcp>=" in pyproject and "pillow" in pyproject
     assert not any(n.startswith(("tests/", "server/lib", "server/venv")) for n in names)

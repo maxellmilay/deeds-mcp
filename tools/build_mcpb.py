@@ -51,6 +51,9 @@ def main() -> Path:
         z.writestr("server/main.py", SHIM)
         z.write(ROOT / "README.md", "README.md")
         z.write(ROOT / "LICENSE", "LICENSE")
+        for f in [ROOT / "mcpb" / "icon.png", *sorted((ROOT / "mcpb" / "screenshots").glob("*.png"))]:
+            z.write(f, f.relative_to(ROOT / "mcpb").as_posix())
+        z.write(ROOT / "src" / "deeds_mcp" / "icon.png", "src/deeds_mcp/icon.png")
         for f in sorted((ROOT / "src" / "deeds_mcp").rglob("*.py")):
             z.write(f, f.relative_to(ROOT).as_posix())
     print(out)

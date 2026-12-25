@@ -5,13 +5,13 @@ from pathlib import Path
 import itertools
 import struct
 
-from .app import mcp
+from .app import READS, WRITES_NEW_FILE, mcp
 from .common import hatch_rows, new_png, table_for
 from .pbs import Circuit, FF_PINS, lib_def, show
 from .sim import ff_async, ff_next, run_circuit
 
 
-@mcp.tool()
+@mcp.tool(title="List circuits", annotations=READS)
 def list_circuits(folder: str) -> list[dict]:
     """List Deeds .pbs circuit files under a folder."""
     root = Path(folder).expanduser()
@@ -20,7 +20,7 @@ def list_circuits(folder: str) -> list[dict]:
     return [{"path": str(p), "bytes": p.stat().st_size} for p in itertools.islice(sorted(root.rglob("*.pbs")), 500)]
 
 
-@mcp.tool()
+@mcp.tool(title="Read circuit", annotations=READS)
 def read_circuit(path: str) -> dict:
     """Read a .pbs file: inputs, outputs, gates with their connections, and text notes.
 
@@ -54,7 +54,7 @@ def read_circuit(path: str) -> dict:
     }
 
 
-@mcp.tool()
+@mcp.tool(title="Check circuit wiring", annotations=READS)
 def check_circuit(path: str) -> dict:
     """Find wiring problems: unconnected pins, shorted outputs, dangling wires, unsupported parts."""
     c = Circuit(path)
@@ -91,7 +91,7 @@ def check_circuit(path: str) -> dict:
     return {"ok": not issues and not c.warnings, "issues": issues, "harmless_loose_wire_ends": loose, "warnings": c.warnings, "notes": notes}
 
 
-@mcp.tool()
+@mcp.tool(title="Truth table", annotations=READS)
 def truth_table(path: str, output: str = "") -> list[dict]:
     """Truth table per output, over only the inputs it depends on. Leave `output` empty for all."""
     c = Circuit(path)
@@ -114,7 +114,7 @@ def truth_table(path: str, output: str = "") -> list[dict]:
     return result
 
 
-@mcp.tool()
+@mcp.tool(title="Simulate circuit", annotations=READS)
 def simulate(path: str, steps: list[dict[str, int]], initial: dict[str, int] = {}) -> list[dict]:
     """Apply input values step by step and return all outputs after each step.
 
@@ -147,7 +147,7 @@ def simulate(path: str, steps: list[dict[str, int]], initial: dict[str, int] = {
     return log
 
 
-@mcp.tool()
+@mcp.tool(title="Draw timing diagram", annotations=WRITES_NEW_FILE)
 def timing_diagram(path: str, steps: list[dict[str, int]], out_png: str, initial: dict[str, int] = {}, title: str = "") -> dict:
     """Simulate a circuit with clocks/flip-flops and draw its timing diagram as a PNG (never overwrites).
 
@@ -189,7 +189,7 @@ def input_events(c: Circuit, clock_period_ns: float, end_ps: int, constants: dic
     return sorted(ev.items())
 
 
-@mcp.tool()
+@mcp.tool(title="Set test sequence", annotations=WRITES_NEW_FILE)
 def set_test_sequence(path: str, out_path: str, segments_ns: dict[str, list[float]]) -> dict:
     """Copy a .pbs circuit and replace the saved test sequence of some inputs (never overwrites out_path).
 
@@ -224,7 +224,7 @@ def set_test_sequence(path: str, out_path: str, segments_ns: dict[str, list[floa
     return {"created": str(out), "sequences": {i.name: [x / 1000 for x in i.seq[1]] for i in chk.inputs if i.seq}}
 
 
-@mcp.tool()
+@mcp.tool(title="Run saved test sequence", annotations=WRITES_NEW_FILE)
 def run_test_sequence(path: str, out_png: str, end_ns: float = 0, clock_period_ns: float = 0, first_rise_ns: float = 0,
                       initial: dict[str, int] = {}, constants: dict[str, int] = {}) -> dict:
     """Run the test sequences saved in a .pbs file through a clocked simulation and draw the DEEDS-style timing diagram.
@@ -298,7 +298,7 @@ def device_run(device: str, sig: dict[str, list], initial_q, active_low: bool = 
     return out
 
 
-@mcp.tool()
+@mcp.tool(title="Latch or flip-flop timing diagram", annotations=WRITES_NEW_FILE)
 def device_timing(device: str, signals: dict[str, list[list[float]]], end: float, out_png: str, initial_q: int | None = None,
                   marks: list[float] = [], pr_clr_active_low: bool = True, title: str = "") -> dict:
     """Timing diagram for a single latch or flip-flop, with no .pbs file needed (never overwrites out_png).

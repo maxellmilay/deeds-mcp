@@ -1,14 +1,44 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.maxellmilay/deeds-mcp",
+  "title": "DEEDS MCP",
   "description": "Read, check, simulate, draw and create DEEDS (Deeds-DcS) digital circuit files.",
-  "version": "0.3.1",
+  "version": "0.3.2",
+  "websiteUrl": "https://github.com/maxellmilay/deeds-mcp",
+  "repository": {
+    "url": "https://github.com/maxellmilay/deeds-mcp",
+    "source": "github",
+    "id": "1511696416"
+  },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
   "packages": [
     {
       "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
       "identifier": "deeds-mcp",
-      "version": "0.3.1",
-      "transport": { "type": "stdio" }
+      "version": "0.3.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "DEEDS_EXE",
+          "description": "Full path to DeedsDCS.exe. Only open_in_deeds and deeds_report use it (Windows).",
+          "format": "filepath",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "C:\\Program Files (x86)\\DeedsSuite\\DeedsDCS.exe"
+        }
+      ]
     }
   ]
 }
