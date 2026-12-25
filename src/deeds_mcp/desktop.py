@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from .app import mcp
+from .app import RUNS_DEEDS, mcp
 
 
 def deeds_exe() -> str:
@@ -26,7 +26,7 @@ def circuit_file(path: str) -> str:
     return str(p)
 
 
-@mcp.tool()
+@mcp.tool(title="Open in DEEDS", annotations=RUNS_DEEDS)
 def open_in_deeds(path: str) -> str:
     """Open a circuit in the DEEDS window on this computer (Windows)."""
     exe, target = deeds_exe(), circuit_file(path)
@@ -34,7 +34,7 @@ def open_in_deeds(path: str) -> str:
     return f"Asked DEEDS to open {target}"
 
 
-@mcp.tool()
+@mcp.tool(title="DEEDS report", annotations=RUNS_DEEDS)
 def deeds_report(path: str) -> str:
     """Run DEEDS's documented batch mode (-r) and return its component/authorship report (Windows)."""
     exe, target = deeds_exe(), circuit_file(path)

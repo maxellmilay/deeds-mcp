@@ -4,12 +4,12 @@ from __future__ import annotations
 import itertools
 import re
 
-from .app import mcp
+from .app import READS, mcp
 from .common import table_for
 from .pbs import Circuit, MAX_INPUTS
 
 
-@mcp.tool()
+@mcp.tool(title="Compare circuits", annotations=READS)
 def compare_circuits(path_a: str, path_b: str, output_a: str = "", output_b: str = "") -> list[dict]:
     """Check whether outputs behave identically, matching inputs by name.
 
@@ -62,7 +62,7 @@ def compare_circuits(path_a: str, path_b: str, output_a: str = "", output_b: str
     return res
 
 
-@mcp.tool()
+@mcp.tool(title="Export Verilog", annotations=READS)
 def export_verilog(path: str) -> str:
     """Return the circuit as structural Verilog."""
     c = Circuit(path)

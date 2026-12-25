@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+- Added an icon, and screenshots for the Claude Desktop extension.
+- The server now sends its version, icon, website and usage instructions. Every tool has a title and hints that say
+  whether it only reads or writes a new file, so clients can ask for approval sensibly.
+- Added links and settings to the extension manifest, the MCP registry listing and the PyPI page.
+- Now needs `mcp` 1.23 or newer. Several older versions fail to start with current `pydantic` releases.
+
 ## 0.3.1
 
 - `create_circuit` and `edit_circuit` report the circuit size and warn when it will not fit DEEDS's default A4 vertical

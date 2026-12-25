@@ -19,6 +19,16 @@ def test_all_tools_are_registered_with_descriptions():
     tools = asyncio.run(server.mcp.list_tools())
     assert {t.name for t in tools} == EXPECTED
     assert all((t.description or "").strip() for t in tools)
+    assert all(t.title and t.annotations and t.annotations.destructiveHint is False for t in tools)
+
+
+def test_server_sends_its_version_icon_and_website():
+    import base64
+    from deeds_mcp import __version__, server
+    options = server.mcp._mcp_server.create_initialization_options()
+    assert options.server_version == __version__
+    assert options.website_url and options.instructions
+    assert base64.b64decode(options.icons[0].src.split(",", 1)[1]).startswith(b"\x89PNG")
 
 
 def test_tools_that_need_deeds_fail_cleanly_without_it(tmp_path, monkeypatch):
@@ -34,7 +44,7 @@ def test_tools_that_need_deeds_fail_cleanly_without_it(tmp_path, monkeypatch):
 def test_entry_point_function_exists():
     server = importlib.import_module("deeds_mcp.server")
     assert callable(server.main)
-    assert importlib.import_module("deeds_mcp").__version__ == "0.3.1"
+    assert importlib.import_module("deeds_mcp").__version__ == "0.3.2"
 
 
 def test_python_dash_m_starts_and_answers_an_mcp_request():

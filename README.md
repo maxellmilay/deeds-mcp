@@ -2,6 +2,8 @@
 
 <!-- mcp-name: io.github.maxellmilay/deeds-mcp -->
 
+<img src="https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/icon.png" alt="DEEDS MCP icon: an AND gate" width="96">
+
 An MCP server that lets an AI assistant (Claude Desktop, Claude Code, or any MCP client) read, check, simulate,
 draw and create circuits for **DEEDS (Deeds-DcS)**, the digital circuit simulator used in logic design courses.
 
@@ -33,6 +35,8 @@ Only the last two need DEEDS. Everything else works anywhere Python runs, with n
 universal registers Univ4 and Univ8) can be read, drawn and simulated. They cannot yet be created with
 `create_circuit`.
 
+![A full adder drawn by render_circuit](https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/screenshots/full-adder.png)
+
 ## Verification: what is checked and what is assumed
 
 - **Measured in DEEDS:** Cnt4, Univ4, the 3-8 decoder and the 4-1 multiplexer (probe circuits run in DEEDS and the
@@ -48,7 +52,7 @@ universal registers Univ4 and Univ8) can be read, drawn and simulated. They cann
 
 Required:
 - **Python 3.10 or newer**
-- **[uv](https://docs.astral.sh/uv/)**, which runs the server and installs its dependencies (`mcp>=1.2,<2` and
+- **[uv](https://docs.astral.sh/uv/)**, which runs the server and installs its dependencies (`mcp>=1.23,<2` and
   `pillow>=10`)
 - An **MCP client**: Claude Desktop, Claude Code, or another client that supports stdio servers
 
@@ -135,8 +139,9 @@ src/deeds_mcp/
   desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
   app.py, server.py  the FastMCP app and the `deeds-mcp` entry point
 tests/               pytest suite (no DEEDS install needed)
-tools/               build_mcpb.py (Claude Desktop bundle), gen_lib.py (probe circuits for library parts)
-mcpb/manifest.json   Claude Desktop extension manifest
+tools/               build_mcpb.py (Claude Desktop bundle), gen_lib.py (probe circuits for library parts),
+                     make_images.py (icon and screenshots)
+mcpb/                Claude Desktop extension manifest, icon and screenshots
 docs/pbs-format.md   notes on the reverse-engineered .pbs format
 server.json          MCP registry listing
 ```
