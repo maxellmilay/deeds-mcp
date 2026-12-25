@@ -1,0 +1,167 @@
+# DEEDS MCP
+
+An MCP server that lets an AI assistant (Claude Desktop, Claude Code, or any MCP client) read, check, simulate,
+draw and create circuits for **DEEDS (Deeds-DcS)**, the digital circuit simulator used in logic design courses.
+
+DEEDS has no public source or automation interface. This server reads and writes the `.pbs` circuit files
+directly and evaluates the logic with its own engine. Anything it does not recognise is reported as unsupported
+rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS or its authors.**
+
+## What it can do
+
+| Tool | What it does | Needs DEEDS installed? |
+|---|---|---|
+| `list_circuits` | List `.pbs` files under a folder | No |
+| `read_circuit` | Inputs, outputs, gates, connections, notes, library parts | No |
+| `check_circuit` | Find unconnected pins, shorted outputs, dangling wires, unsupported parts | No |
+| `truth_table` | Truth table per output | No |
+| `simulate` | Step through input values; supports flip-flops, clocks and the library parts listed below | No |
+| `compare_circuits` | Check two circuits behave the same, matching inputs by name | No |
+| `timing_diagram`, `run_test_sequence`, `device_timing` | DEEDS-style timing diagrams (PNG) | No |
+| `render_circuit` | Draw a `.pbs` as an SVG (and PNG) schematic | No |
+| `export_verilog` | Structural Verilog of the circuit | No |
+| `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, clocks and test sequences; auto-placed and wired | No |
+| `edit_circuit`, `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
+| `open_in_deeds` | Open a circuit in the DEEDS window | **Yes (Windows)** |
+| `deeds_report` | Run DEEDS's batch mode and return its component/authorship report | **Yes (Windows)** |
+
+Only the last two need DEEDS. Everything else works anywhere Python runs, with no DEEDS installation.
+
+**Library parts** (decoders 2-4 and 3-8, multiplexers 2-1 and 4-1, UCnt4, universal counters Cnt4 and Cnt8,
+universal registers Univ4 and Univ8) can be read, drawn and simulated. They cannot yet be created with
+`create_circuit`.
+
+## Verification: what is checked and what is assumed
+
+- **Measured in DEEDS:** Cnt4, Univ4, the 3-8 decoder and the 4-1 multiplexer (probe circuits run in DEEDS and the
+  timing diagrams compared with this simulator). `tests/test_library_parts.py` encodes those results.
+- **Simulated by analogy, not checked against DEEDS:** Cnt8, Univ8, the 2-4 decoder, the 2-1 multiplexer, UCnt4, the
+  terminal-count output when the count-enable `Et` is low, the register's clear behaviour, and unconnected inputs
+  (which read as unknown, `X`).
+- Simulation is zero-delay: no gate timing or glitches.
+- The test suite builds circuits with the tools themselves (an adder/subtractor checked over all 512 input
+  combinations, a BCD-to-7-segment decoder, latches and flip-flops) and needs no DEEDS installation.
+
+## Prerequisites
+
+Required:
+- **Python 3.10 or newer**
+- **[uv](https://docs.astral.sh/uv/)**, which runs the server and installs its dependencies (`mcp>=1.2,<2` and
+  `pillow>=10`)
+- An **MCP client**: Claude Desktop, Claude Code, or another client that supports stdio servers
+
+Optional:
+- **Windows with DEEDS installed**, only for `open_in_deeds` and `deeds_report`. The default path is
+  `C:\Program Files (x86)\DeedsSuite\DeedsDCS.exe`. If DEEDS is elsewhere, set the `DEEDS_EXE` environment variable.
+
+Install uv (Windows PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+On macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Check with `uv --version`.
+
+## Install
+
+Get this folder onto your machine first (for example `C:\Tools\deeds-mcp`), then pick one option.
+
+### Option A: Claude Desktop extension (one click)
+
+```
+python tools/build_mcpb.py
+```
+
+This writes `dist/deeds-mcp-<version>.mcpb`. In Claude Desktop open **Settings → Extensions**, drag the file onto
+the page and click **Install**. Start a new chat; the DEEDS tools should be listed.
+
+### Option B: any MCP client, from the source folder
+
+The command is `uv run --directory <this folder> deeds-mcp`. For Claude Desktop, add this to
+`claude_desktop_config.json` (**Settings → Developer → Edit Config**), using your own path with doubled backslashes:
+
+```json
+{
+  "mcpServers": {
+    "deeds": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:\\Tools\\deeds-mcp", "deeds-mcp"]
+    }
+  }
+}
+```
+
+To point at a DEEDS install in another place, add `"env": { "DEEDS_EXE": "D:\\DeedsSuite\\DeedsDCS.exe" }`.
+Restart Claude Desktop. For Claude Code:
+
+```
+claude mcp add deeds -- uv run --directory C:\Tools\deeds-mcp deeds-mcp
+```
+
+### Option C: from PyPI (once published)
+
+```
+uvx deeds-mcp
+```
+
+Use `"command": "uvx", "args": ["deeds-mcp"]` in a client config.
+
+### Check it works
+
+Ask your assistant: *"List the circuits in `C:\Users\<you>\Documents\DEEDS`"*. Or start the server by hand with
+`uv run deeds-mcp`; it waits silently for an MCP client on standard input (Ctrl+C stops it).
+
+## Using it with DEEDS
+
+**Work area size.** DEEDS opens files on an A4 vertical page (about 400 × 567 grid units). Larger circuits are cut
+off at the page edge. The page size is stored only in DEEDS's newer stamped file format, so this server cannot set
+it. `create_circuit` reports the circuit size and warns when it will not fit, naming the smallest page that does. In
+DEEDS choose **File → Work Area Setup**, pick the page, then Save As.
+
+**Unstamped files.** `create_circuit` writes DEEDS file format 1.036, which predates DEEDS's authorship stamps, so a
+generated file makes no authorship claim. The server never creates, alters or removes stamps. DEEDS converts and
+stamps the file when you Save As. If you hand in graded work, check your course's rules on generated or
+assistant-built files.
+
+**Existing files are never overwritten.** Tools that write files always create a new file.
+
+## Repository layout
+
+```
+src/deeds_mcp/
+  pbs.py             .pbs format: part codes, library part pin maps, the Circuit reader
+  sim.py             zero-delay simulation: gates, flip-flops, clocks, library parts
+  common.py          shared helpers (waveform drawing, output-path checks, truth-table cones)
+  analysis.py        tools: list/read/check/truth_table/simulate/timing diagrams/test sequences
+  render.py          tool: schematic drawing (SVG/PNG)
+  compare_export.py  tools: compare_circuits, export_verilog
+  writer.py          tools: create/edit/rename; layout, routing and the page-size check
+  desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
+  app.py, server.py  the FastMCP app and the `deeds-mcp` entry point
+tests/               pytest suite (no DEEDS install needed)
+tools/               build_mcpb.py (Claude Desktop bundle), gen_lib.py (probe circuits for library parts)
+mcpb/manifest.json   Claude Desktop extension manifest
+docs/pbs-format.md   notes on the reverse-engineered .pbs format
+server.json          MCP registry listing (edit the name before publishing)
+```
+
+## Development
+
+```
+uv run --extra dev pytest -q          # tests
+uv build                              # wheel and sdist into dist/
+python tools/build_mcpb.py            # Claude Desktop extension into dist/
+```
+
+Releasing: bump the version in `pyproject.toml`, `src/deeds_mcp/__init__.py`, `mcpb/manifest.json` and `server.json`
+(a test checks they agree), add a `## <version>` section to `CHANGELOG.md`, then push a `v<version>` tag. The
+release workflow publishes to PyPI (trusted publishing must be set up on PyPI first) and attaches the `.mcpb` to a
+GitHub release. Edit `server.json`'s name to `io.github.<your-username>/deeds-mcp` and follow the MCP registry's
+publishing guide to list it there.
+
+## Known limits
+
+- Gate-level circuits and D, JK and T flip-flops are supported. Other DEEDS parts are drawn as labelled boxes and
+  reported as unsupported.
+- Parts rotated by DEEDS (orientation 2 or 3) are drawn as plain boxes in schematics.
+- Layouts are automatic and can be wide. Long chains such as a ripple-carry adder need a larger work area.
+- The `.pbs` format notes come from reverse engineering sample files. Other DEEDS versions may differ.
+
+## License
+
+No license has been chosen yet. Add a `LICENSE` file and a `license` entry in `pyproject.toml` before publishing.

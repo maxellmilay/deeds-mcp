@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.uv-cache/
+# circuits and images you generate while trying the tools
+*.pbs
+!tests/**/*.pbs
+*.svg

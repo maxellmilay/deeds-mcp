@@ -1,0 +1,36 @@
+{
+  "manifest_version": "0.4",
+  "name": "deeds-mcp",
+  "display_name": "DEEDS MCP",
+  "version": "0.3.1",
+  "description": "Read, check, simulate, draw and create DEEDS .pbs circuits: gates, latches, flip-flops, clocks, library parts and timing diagrams.",
+  "long_description": "Works with DEEDS (Deeds-DcS) circuit files. Reads and writes .pbs files directly and simulates them with its own engine, so only open_in_deeds and deeds_report need DEEDS installed (Windows). Unofficial; not affiliated with DEEDS.",
+  "author": { "name": "Maxell" },
+  "keywords": ["deeds", "digital logic", "logic design", "circuit simulator", "flip-flops"],
+  "server": {
+    "type": "uv",
+    "entry_point": "server/main.py",
+    "mcp_config": { "command": "uv", "args": ["run", "--directory", "${__dirname}", "server/main.py"] }
+  },
+  "tools": [
+    { "name": "list_circuits", "description": "List DEEDS .pbs circuit files under a folder." },
+    { "name": "read_circuit", "description": "Read a .pbs file: inputs, outputs, gates, connections, notes and library parts." },
+    { "name": "check_circuit", "description": "Find wiring problems: unconnected pins, shorted outputs, dangling wires, unsupported parts." },
+    { "name": "truth_table", "description": "Truth table per output." },
+    { "name": "simulate", "description": "Apply input values step by step; supports flip-flops, clocks and library parts." },
+    { "name": "compare_circuits", "description": "Check whether two circuits behave identically." },
+    { "name": "timing_diagram", "description": "Simulate and draw a DEEDS-style timing diagram (PNG)." },
+    { "name": "run_test_sequence", "description": "Run the test sequences saved in a .pbs file and draw the timing diagram." },
+    { "name": "device_timing", "description": "Timing diagram for a single latch or flip-flop, with no file needed." },
+    { "name": "set_test_sequence", "description": "Copy a circuit with new saved test sequences." },
+    { "name": "render_circuit", "description": "Draw a .pbs circuit as an SVG/PNG schematic." },
+    { "name": "export_verilog", "description": "Return the circuit as structural Verilog." },
+    { "name": "create_circuit", "description": "Create a new circuit from gates, flip-flops, clocks and test sequences; auto-placed and wired." },
+    { "name": "edit_circuit", "description": "Change an unstamped circuit and write a new file." },
+    { "name": "rename_labels", "description": "Rename switches and outputs in a copy of a circuit." },
+    { "name": "open_in_deeds", "description": "Open a circuit in the DEEDS window (Windows, needs DEEDS)." },
+    { "name": "deeds_report", "description": "Run DEEDS batch mode and return its component/authorship report (Windows, needs DEEDS)." }
+  ],
+  "tools_generated": false,
+  "compatibility": { "platforms": ["win32", "darwin", "linux"] }
+}

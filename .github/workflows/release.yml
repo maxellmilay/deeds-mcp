@@ -1,0 +1,35 @@
+name: Release
+
+# Push a tag such as v0.3.1 to publish to PyPI (trusted publishing) and attach the .mcpb to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the GitHub release
+      id-token: write      # PyPI trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Check the tag matches the package version
+        run: |
+          version=$(uv run python -c "import deeds_mcp; print(deeds_mcp.__version__)")
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version v$version"; exit 1; }
+      - name: Test
+        run: uv run --extra dev pytest -q
+      - name: Build
+        run: |
+          uv build
+          uv run python tools/build_mcpb.py
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+      - name: GitHub release with the .mcpb attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.mcpb dist/*.whl dist/*.tar.gz --generate-notes
