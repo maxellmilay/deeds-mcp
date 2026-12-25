@@ -22,14 +22,14 @@ jobs:
         run: uv run --extra dev pytest -q
       - name: Build
         run: |
-          uv build
+          uv build --out-dir dist/pypi   # kept apart from the .mcpb, which PyPI rejects
           uv run python tools/build_mcpb.py
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist/
+          packages-dir: dist/pypi/
           skip-existing: true
       - name: GitHub release with the .mcpb attached
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/*.mcpb dist/*.whl dist/*.tar.gz --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.mcpb dist/pypi/*.whl dist/pypi/*.tar.gz --generate-notes

@@ -1,5 +1,7 @@
 # DEEDS MCP
 
+<!-- mcp-name: io.github.maxellmilay/deeds-mcp -->
+
 An MCP server that lets an AI assistant (Claude Desktop, Claude Code, or any MCP client) read, check, simulate,
 draw and create circuits for **DEEDS (Deeds-DcS)**, the digital circuit simulator used in logic design courses.
 
@@ -59,18 +61,17 @@ On macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Check with
 
 ## Install
 
-Get this folder onto your machine first (for example `C:\Tools\deeds-mcp`), then pick one option.
+Pick one option.
 
 ### Option A: Claude Desktop extension (one click)
 
-```
-python tools/build_mcpb.py
-```
-
-This writes `dist/deeds-mcp-<version>.mcpb`. In Claude Desktop open **Settings → Extensions**, drag the file onto
-the page and click **Install**. Start a new chat; the DEEDS tools should be listed.
+Download `deeds-mcp-<version>.mcpb` from the [latest release](https://github.com/maxellmilay/deeds-mcp/releases/latest). In Claude Desktop open
+**Settings → Extensions**, drag the file onto the page and click **Install**. Start a new chat; the DEEDS tools
+should be listed. If DEEDS is not in its default folder, set its path in the extension's settings.
 
 ### Option B: any MCP client, from the source folder
+
+Clone or download [the repository](https://github.com/maxellmilay/deeds-mcp) first (for example to `C:\Tools\deeds-mcp`).
 
 The command is `uv run --directory <this folder> deeds-mcp`. For Claude Desktop, add this to
 `claude_desktop_config.json` (**Settings → Developer → Edit Config**), using your own path with doubled backslashes:
@@ -93,7 +94,7 @@ Restart Claude Desktop. For Claude Code:
 claude mcp add deeds -- uv run --directory C:\Tools\deeds-mcp deeds-mcp
 ```
 
-### Option C: from PyPI (once published)
+### Option C: any MCP client, from PyPI
 
 ```
 uvx deeds-mcp
@@ -137,7 +138,7 @@ tests/               pytest suite (no DEEDS install needed)
 tools/               build_mcpb.py (Claude Desktop bundle), gen_lib.py (probe circuits for library parts)
 mcpb/manifest.json   Claude Desktop extension manifest
 docs/pbs-format.md   notes on the reverse-engineered .pbs format
-server.json          MCP registry listing (edit the name before publishing)
+server.json          MCP registry listing
 ```
 
 ## Development
@@ -150,9 +151,9 @@ python tools/build_mcpb.py            # Claude Desktop extension into dist/
 
 Releasing: bump the version in `pyproject.toml`, `src/deeds_mcp/__init__.py`, `mcpb/manifest.json` and `server.json`
 (a test checks they agree), add a `## <version>` section to `CHANGELOG.md`, then push a `v<version>` tag. The
-release workflow publishes to PyPI (trusted publishing must be set up on PyPI first) and attaches the `.mcpb` to a
-GitHub release. Edit `server.json`'s name to `io.github.<your-username>/deeds-mcp` and follow the MCP registry's
-publishing guide to list it there.
+release workflow publishes to PyPI (using trusted publishing) and attaches the `.mcpb` to a GitHub release. To update
+the MCP registry listing afterwards, publish `server.json` with the registry's `mcp-publisher` tool. The registry
+checks that the `mcp-name` comment at the top of this README matches the name in `server.json`.
 
 ## Known limits
 
@@ -164,4 +165,4 @@ publishing guide to list it there.
 
 ## License
 
-No license has been chosen yet. Add a `LICENSE` file and a `license` entry in `pyproject.toml` before publishing.
+[MIT](https://github.com/maxellmilay/deeds-mcp/blob/main/LICENSE)

@@ -50,6 +50,7 @@ def main() -> Path:
         z.writestr("pyproject.toml", bundle_pyproject)
         z.writestr("server/main.py", SHIM)
         z.write(ROOT / "README.md", "README.md")
+        z.write(ROOT / "LICENSE", "LICENSE")
         for f in sorted((ROOT / "src" / "deeds_mcp").rglob("*.py")):
             z.write(f, f.relative_to(ROOT).as_posix())
     print(out)
