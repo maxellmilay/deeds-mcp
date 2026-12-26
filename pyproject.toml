@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "deeds-mcp"
-version = "0.5.0"
+version = "0.4.0"
 description = "MCP server to read, check, simulate, draw and create circuits for the DEEDS (Deeds-DcS) digital circuit simulator."
 readme = "README.md"
 requires-python = ">=3.10"

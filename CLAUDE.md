@@ -59,20 +59,19 @@ captured with `PrintWindow` without touching the mouse or focus.
 **Automating the DEEDS window.** DEEDS has no classic menu bar and refuses background clicks on its menus and status
 bar. It must be brought to the front first. Ask before taking control of the user's screen, and release it when done.
 
+**Layout.** `layout.py` places and routes every new circuit; its docstring explains how. The reader takes connections from
+stored links, not wire coordinates, so `tests/geometry.py` checks what is drawn: nets that touch, wires through parts,
+overlapping parts and misplaced wire ends. Run it on anything that writes a circuit. A pin on the top, the bottom or the
+"wrong" side of a part needs a `Pin.row`, the height at which its wire leaves (see `lib_node` in `writer.py`).
+
+**Minimiser.** `qm.py` has no file access and is shared by `minimize` and `synthesize_fsm`. Its answers are proven minimal
+unless `proven_minimal` is false, which happens for some dense functions of 8 variables.
+
 ## Roadmap
 
-In this order; the reasons matter more than the version numbers.
-
-1. **`minimize` (0.4.0, done).** The minimiser itself is `qm.py`, which has no file access so that FSM synthesis can use
-   it for next-state and output equations.
-2. **One compact layout engine (0.5.0, done).** `layout.py`, described in its docstring. The reader takes connections from
-   stored links, not wire coordinates, so `tests/geometry.py` checks what is drawn: nets that touch, wires through
-   parts, overlapping parts and misplaced wire ends. Keep using it for any new kind of part. `Pin.row` already supports
-   pins on the top and bottom of a part, for library parts, but so far no part uses it.
-3. **Library parts in `create_circuit` (0.6.0).** Start with the measured ones (Cnt4, Univ4, 3-8 decoder, 4-1
-   multiplexer); warn for the others. `tools/gen_lib.py` already writes probe circuits containing them. Also let
-   `truth_table`, `compare_circuits` and `export_verilog` handle decoders and multiplexers.
-4. **`synthesize_fsm` (0.7.0)**: Moore or Mealy state table to equations to circuit. Let the user choose whether unused
-   states are don't-cares or go to reset. It needs a reset input, since flip-flops start unknown.
-5. **Any time DEEDS is available: measure the assumed behaviour and add tests.** Cnt8, Univ8, the 2-4 decoder, the 2-1
-   multiplexer, UCnt4, terminal count with `Et` low, the register's clear, and unconnected inputs.
+1. **Measure the assumed behaviour in DEEDS and add tests**: Cnt8, Univ8, the 2-4 decoder, the 2-1 multiplexer, UCnt4,
+   terminal count with `Et` low, the register's clear, and unconnected inputs. This needs DEEDS's simulation, so either
+   the owner runs the probe circuits from `tools/gen_lib.py` or allows control of the screen. Then update `LIB_TYPES`
+   in `writer.py`, `LIB_BEHAVIOUR` in `pbs.py` and "Verification" in the README.
+2. Ideas, not agreed: `edit_circuit` for circuits with flip-flops and library parts, Verilog for sequential circuits,
+   splitting gates with more than 4 inputs in `create_circuit`, merging equivalent states, state diagrams.

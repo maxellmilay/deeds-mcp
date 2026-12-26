@@ -6,15 +6,18 @@ import pytest
 from geometry import problems
 from helpers_circuits import adder_subtractor, bcd_to_7seg
 from deeds_mcp import writer
-from deeds_mcp.pbs import Circuit
+from deeds_mcp.pbs import LIB, Circuit, lib_def
 
 
 def random_circuit(rnd, size):
     """Gates and flip-flops with random sources; some gate inputs feed back from later parts."""
     inputs, clocks = [f"I{k}" for k in range(rnd.randint(1, 8))], ["CK"] if rnd.random() < 0.6 else []
-    gates, ffs, nets = [], [], inputs + clocks
-    kinds = [("ff" if clocks and rnd.random() < 0.3 else "gate", f"p{k}") for k in range(size)]
-    later = [n if k == "gate" else f"{n}.{rnd.choice(['Q', 'QN'])}" for k, n in kinds]
+    gates, ffs, parts, nets = [], [], [], inputs + clocks
+    mix = rnd.choice([["gate"], ["gate", "gate", "ff"], ["gate", "gate", "ff", "lib"]])
+    kinds = [("gate" if kind == "ff" and not clocks else kind, f"p{k}") for k in range(size) for kind in [rnd.choice(mix)]]
+    types = {n: rnd.choice(list(writer.LIB_TYPES)) for k, n in kinds if k == "lib"}
+    pins = lambda n, way: [nm for nm, _, _, d in LIB[writer.LIB_TYPES[types[n]][0]][4].values() if d == way]
+    later = [n if k == "gate" else f"{n}.{rnd.choice(['Q', 'QN'] if k == 'ff' else pins(n, 'out'))}" for k, n in kinds]
     loops = rnd.choice([0, 0, 0.1])
     for k, (kind, name) in enumerate(kinds):
         near = nets[-12:] if rnd.random() < 0.7 else nets
@@ -23,6 +26,9 @@ def random_circuit(rnd, size):
             t = rnd.choice(["NOT", "AND", "NAND", "OR", "NOR", "XOR", "XNOR"])
             gates.append({"name": name, "type": t, "inputs": [pick() for _ in range(1 if t == "NOT" else rnd.randint(2, 4))]})
             nets = nets + [name]
+        elif kind == "lib":
+            parts.append({"name": name, "type": types[name], "pins": {nm: pick() for nm in pins(name, "in")}})
+            nets = nets + [f"{name}.{o}" for o in pins(name, "out")]
         else:
             f = {"name": name, "type": rnd.choice("DJ"), "edge": rnd.choice(["PET", "NET"]), "CLK": "CK"}
             f |= {"D": pick()} if f["type"] == "D" else {"type": "JK", "J": pick(), "K": pick()}
@@ -30,7 +36,7 @@ def random_circuit(rnd, size):
             ffs.append(f)
             nets = nets + [f"{name}.Q", f"{name}.QN"]
     outputs = {f"O{k}": rnd.choice(nets) for k in range(rnd.randint(1, 6))}
-    return inputs, gates, outputs, {"clocks": clocks, "flipflops": ffs}
+    return inputs, gates, outputs, {"clocks": clocks, "flipflops": ffs, "parts": parts}
 
 
 def connections(path, names):
@@ -40,10 +46,16 @@ def connections(path, names):
     source = {c.net(p, 0): back.get(p.name, p.name) for p in c.inputs + c.clocks + c.gates if 0 in p.links}
     for f in c.ffs:
         source |= {c.ff_net(f, pin): f"{back[f.name]}.{o}" for pin, o in (("q", "Q"), ("qb", "QN")) if c.ff_net(f, pin) is not None}
+    for u in c.libs:
+        for nm, _, _, d in lib_def(u)[4].values():
+            if d == "out" and c.lib_net(u, nm) is not None:
+                source[c.lib_net(u, nm)] = f"{back[u.name]}.{nm}"
     got = {back[g.name]: (g.kind, sorted(source[n] for n in c.gate_nets(g))) for g in c.gates}
     for f in c.ffs:
         pins = ("d", "j", "k", "clk", "pr", "clr")[(f.ff[0] == "JK"):]
         got[back[f.name]] = {p.upper(): source[c.ff_net(f, p)] for p in pins if (f.ff[0] == "D" or p != "d") and (f.ff[0] == "JK" or p not in "jk") and c.ff_net(f, p) is not None}
+    for u in c.libs:
+        got[back[u.name]] = {nm: source[c.lib_net(u, nm)] for nm, _, _, d in lib_def(u)[4].values() if d == "in"}
     return got | {f"output {o.name}": source[c.out_net(o)] for o in c.outputs}
 
 
@@ -52,6 +64,7 @@ def check(path, inputs, gates, outputs, **kw):
     assert problems(path) == []
     want = {g["name"]: (g["type"], sorted(g["inputs"])) for g in gates}
     want |= {f["name"]: {k: v for k, v in f.items() if k not in ("name", "type", "edge")} for f in kw.get("flipflops", [])}
+    want |= {u["name"]: u["pins"] for u in kw.get("parts", [])}
     want |= {f"output {o}": s for o, s in outputs.items()}
     assert connections(str(path), made["names_in_file"]) == want
     assert made["inputs"] == inputs and made["outputs"] == list(outputs)  # the order gives truth tables their meaning

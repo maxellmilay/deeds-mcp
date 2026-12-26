@@ -259,6 +259,11 @@ class Circuit:
                 if d == "out" and pn in u.links:
                     self.ff_out_names[self.net(u, pn)] = f"{u.name}.{nm}"
         self.ff_out_nets = set(self.ff_out_names)
+        # Decoders and multiplexers hold no state, so they are evaluated along with the gates.
+        self.comb_libs = [u for u in self.libs if u.kind.startswith(("LIB_DECODER", "LIB_MUX"))]
+        self.lib_pins = {u.id: {d: {nm: self.net(u, pn) if pn in u.links else None for pn, (nm, _x, _y, way) in lib_def(u)[4].items() if way == d}
+                                for d in ("in", "out")} for u in self.comb_libs}
+        self.lib_drivers = {n: u for u in self.comb_libs for n in self.lib_pins[u.id]["out"].values() if n is not None}
         self.drivers: dict = {}
         for p in self.inputs + self.clocks + self.gates:
             if 0 in p.links:
@@ -280,13 +285,21 @@ class Circuit:
         nets = [self.net(g, pin) for pin in sorted(g.links) if pin != 0]
         return nets + [None] * (g.fan_in - len(nets))
 
+    def input_nets(self, p: Part) -> list:
+        """Nets a gate, decoder or multiplexer reads."""
+        return list(self.lib_pins[p.id]["in"].values()) if p.id in self.lib_pins else self.gate_nets(p)
+
+    def sources(self, net) -> list[Part]:
+        """The inputs, clocks, gates, decoders and multiplexers driving a net."""
+        return self.drivers.get(net, []) + ([self.lib_drivers[net]] if net in self.lib_drivers else [])
+
     def out_net(self, o: Part):
         return self.net(o, next(iter(o.links))) if o.links else None
 
     def cone(self, o: Part) -> tuple[list[Part], list[Part], bool, bool]:
         """(inputs, gates in dependency order, has_feedback, touches unknown) for one output."""
         order, state, ins, fb = [], {}, [], False
-        unknown_nets = {self.net(u, pin) for u in self.unsupported for pin in u.links} | self.ff_out_nets
+        unknown_nets = {self.net(u, pin) for u in self.unsupported for pin in u.links} | (self.ff_out_nets - set(self.lib_drivers))
         unknown = False
         stack = [(self.out_net(o), None)]
         while stack:
@@ -297,7 +310,7 @@ class Circuit:
                 continue
             if net in unknown_nets:
                 unknown = True
-            for drv in self.drivers.get(net, []):
+            for drv in self.sources(net):
                 if state.get(drv.id) == 1:
                     fb = True
                 if drv.id in state:
@@ -308,7 +321,7 @@ class Circuit:
                     continue
                 state[drv.id] = 1
                 stack.append((None, drv))
-                stack.extend((n, None) for n in self.gate_nets(drv))
+                stack.extend((n, None) for n in self.input_nets(drv))
         # A gate seen in-progress may just be shared fan-out, so confirm feedback by position.
         if fb:
             fb = self._cyclic(order)
@@ -318,7 +331,7 @@ class Circuit:
         left, done = list(gates), set()
         ids = {g.id for g in gates}
         while left:
-            ready = [g for g in left if all(dr.id in done or dr.id not in ids for n in self.gate_nets(g) for dr in self.drivers.get(n, []))]
+            ready = [g for g in left if all(dr.id in done or dr.id not in ids for n in self.input_nets(g) for dr in self.sources(n))]
             if not ready:
                 return True
             done |= {g.id for g in ready}
@@ -331,7 +344,7 @@ class Circuit:
         for i in self.inputs + self.clocks:
             if 0 in i.links:
                 nets[self.net(i, 0)] = values.get(i.id)
-        for _ in range(4 * len(self.gates) + 4):
+        for _ in range(4 * (len(self.gates) + len(self.comb_libs)) + 4):
             changed = False
             for g in self.gates:
                 if 0 not in g.links:
@@ -343,6 +356,13 @@ class Circuit:
                 if nets.get(n) != v:
                     nets[n] = v
                     changed = True
+            for u in self.comb_libs:
+                pins = self.lib_pins[u.id]
+                for nm, v in lib_comb(u.kind, {k: nets.get(n) for k, n in pins["in"].items()}).items():
+                    n = pins["out"][nm]
+                    if n is not None and nets.get(n) != v:
+                        nets[n] = v
+                        changed = True
             if not changed:
                 return nets
         raise ValueError("Circuit does not settle (it oscillates for these inputs).")
@@ -365,6 +385,35 @@ def evaluate(kind: str, v: list) -> int | None:
     else:
         r = None if None in v else sum(v) % 2
     return r if r is None or kind in ("AND", "OR", "XOR") else 1 - r
+
+
+def num(bits):
+    """Bits (MSB first, each 0/1/None) -> int, or None if any is unknown."""
+    if any(b is None for b in bits):
+        return None
+    return int("".join(map(str, bits)), 2) if bits else 0
+
+
+def lib_comb(kind: str, v: dict) -> dict:
+    """Combinational library parts (decoder, mux): pin values -> output pin values. Unconnected pins read None."""
+    if kind.startswith("LIB_DECODER"):
+        n = int(kind[-1]) if kind.endswith("8") else 2
+        bits = 3 if kind.endswith("_8") else 2
+        outs = 8 if bits == 3 else 4
+        en, addr = v.get("EN"), num([v.get(f"A{i}") for i in range(bits - 1, -1, -1)])
+        if en == 0:
+            return {f"Y{i}": 0 for i in range(outs)}
+        if en is None or addr is None:
+            return {f"Y{i}": None for i in range(outs)}
+        return {f"Y{i}": int(i == addr) for i in range(outs)}
+    if kind.startswith("LIB_MUX"):
+        four = kind.endswith("4_1")
+        idx = num([v.get("S1"), v.get("S0")] if four else [v.get("S0")])
+        ins = [v.get(f"I{i}") for i in range(4 if four else 2)]
+        if idx is None:
+            return {"Q": ins[0] if all(x == ins[0] for x in ins) else None}
+        return {"Q": ins[idx]}
+    raise KeyError(kind)
 
 
 def show(v) -> str:
