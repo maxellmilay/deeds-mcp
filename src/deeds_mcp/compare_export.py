@@ -68,6 +68,8 @@ def export_verilog(path: str) -> str:
     c = Circuit(path)
     if c.unsupported:
         raise ValueError("Cannot export: unsupported components present.")
+    if c.libs:
+        raise ValueError("Cannot export: library parts (counters, registers, decoders, multiplexers) are not supported by the Verilog export yet.")
     if c.ffs or c.clocks:
         raise ValueError("Cannot export: flip-flops and clocks are not supported by the Verilog export yet.")
     ident = {}

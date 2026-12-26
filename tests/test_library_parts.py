@@ -92,3 +92,14 @@ def test_mux_4_to_1_select_is_s1_s0_with_s1_the_left_pin(probe):
         assert run(path, [step])[0]["Q"] == "1"
         other = {**data, "S1": ((sel + 1) % 4 >> 1) & 1, "S0": (sel + 1) % 4 & 1}
         assert run(path, [other])[0]["Q"] == "0"
+
+
+def test_verilog_export_and_edit_refuse_library_parts(tmp_path):
+    import gen_lib
+    from deeds_mcp import compare_export, writer
+    f = tmp_path / "mux.pbs"
+    f.write_bytes(gen_lib.build_lib_probe(0x4020, {}))
+    with pytest.raises(ValueError, match="library parts"):
+        compare_export.export_verilog(str(f))
+    with pytest.raises(ValueError, match="can't be rewritten"):
+        writer.edit_circuit(str(f), str(tmp_path / "new.pbs"))

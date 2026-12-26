@@ -425,7 +425,7 @@ def edit_circuit(path: str, new_path: str, set_gates: list[dict] = [], remove_ga
     c, p = Circuit(path), new_file(new_path)
     if c.stamped:
         raise ValueError("This file has DEEDS authorship stamps, so its parts can't be changed here. Edit it in DEEDS, or use rename_labels.")
-    if c.unsupported or c.warnings or c.ffs or c.clocks:
+    if c.unsupported or c.warnings or c.ffs or c.clocks or c.libs:
         raise ValueError("This circuit contains parts that can't be rewritten; see check_circuit.")
 
     def src(net):
