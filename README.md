@@ -23,6 +23,7 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 | `compare_circuits` | Check two circuits behave the same, matching inputs by name | No |
 | `timing_diagram`, `run_test_sequence`, `device_timing` | DEEDS-style timing diagrams (PNG) | No |
 | `render_circuit` | Draw a `.pbs` as an SVG (and PNG) schematic | No |
+| `minimize` | Smallest SOP and POS of a function (up to 8 variables), Karnaugh map, and an optional AND-OR, OR-AND, NAND-only or NOR-only circuit | No |
 | `export_verilog` | Structural Verilog of the circuit | No |
 | `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, clocks and test sequences; auto-placed and wired | No |
 | `edit_circuit`, `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
@@ -135,6 +136,8 @@ src/deeds_mcp/
   analysis.py        tools: list/read/check/truth_table/simulate/timing diagrams/test sequences
   render.py          tool: schematic drawing (SVG/PNG)
   compare_export.py  tools: compare_circuits, export_verilog
+  qm.py              exact two-level minimisation (Quine-McCluskey)
+  minimize.py        tool: minimize, with the Karnaugh map drawing
   writer.py          tools: create/edit/rename; layout, routing and the page-size check
   desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
   app.py, server.py  the FastMCP app and the `deeds-mcp` entry point

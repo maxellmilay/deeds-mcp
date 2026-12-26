@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- New `minimize` tool: the smallest SOP and POS of a function of up to 8 variables, with don't-cares, from minterms,
+  maxterms, a truth table or an existing circuit. It lists the prime implicants, draws the Karnaugh map (2 to 4
+  variables) and can create the circuit with AND-OR, OR-AND, NAND-only or NOR-only gates.
+- Fixed: `export_verilog` wrote `1'bx` for signals driven by library parts. It now reports that they are not supported.
+
 ## 0.3.2
 
 - Added an icon, and screenshots for the Claude Desktop extension.

@@ -58,8 +58,8 @@ bar. It must be brought to the front first. Ask before taking control of the use
 
 In this order; the reasons matter more than the version numbers.
 
-1. **`minimize` (0.4.0)**: K-map / Quine-McCluskey. `minimize.py` is kept free of file code where possible, because
-   FSM synthesis needs it for next-state and output equations.
+1. **`minimize` (0.4.0, done).** The minimiser itself is `qm.py`, which has no file access so that FSM synthesis can use
+   it for next-state and output equations.
 2. **One compact layout engine (0.5.0).** Merge `layout` and `layout_seq` in `writer.py`, then compact, so that the
    4-bit adder/subtractor (about 598 x 544) fits A4 vertical (400 x 567).
    - The reader takes connections from stored links, not wire coordinates, so a read-back test cannot see nets that

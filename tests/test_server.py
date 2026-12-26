@@ -9,7 +9,7 @@ from pathlib import Path
 
 EXPECTED = {
     "check_circuit", "compare_circuits", "create_circuit", "deeds_report", "device_timing", "edit_circuit", "export_verilog",
-    "list_circuits", "open_in_deeds", "read_circuit", "rename_labels", "render_circuit", "run_test_sequence",
+    "list_circuits", "minimize", "open_in_deeds", "read_circuit", "rename_labels", "render_circuit", "run_test_sequence",
     "set_test_sequence", "simulate", "timing_diagram", "truth_table",
 }
 
@@ -44,7 +44,7 @@ def test_tools_that_need_deeds_fail_cleanly_without_it(tmp_path, monkeypatch):
 def test_entry_point_function_exists():
     server = importlib.import_module("deeds_mcp.server")
     assert callable(server.main)
-    assert importlib.import_module("deeds_mcp").__version__ == "0.3.2"
+    assert importlib.import_module("deeds_mcp").__version__ == "0.4.0"
 
 
 def test_python_dash_m_starts_and_answers_an_mcp_request():
