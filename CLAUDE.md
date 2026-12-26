@@ -51,6 +51,10 @@ ignore that `pyproject.toml`. Do not ship `server/lib` or `server/venv`.
 **Tests.** Gates take at most 4 inputs, so helpers must split wider ORs. The handshake test has to read each reply
 before closing stdin, or it is flaky. `python -m deeds_mcp` subprocess tests need `src` on `PYTHONPATH`.
 
+**DEEDS command line.** `DeedsDCS.exe -r <circuit>` writes `<circuit name>.txt` next to the circuit and exits. Adding an
+output path makes it stop at an "Invalid filename" message box. `DeedsDCS.exe <circuit>` opens the window, which can be
+captured with `PrintWindow` without touching the mouse or focus.
+
 **Automating the DEEDS window.** DEEDS has no classic menu bar and refuses background clicks on its menus and status
 bar. It must be brought to the front first. Ask before taking control of the user's screen, and release it when done.
 

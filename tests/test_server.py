@@ -41,6 +41,23 @@ def test_tools_that_need_deeds_fail_cleanly_without_it(tmp_path, monkeypatch):
         desktop.open_in_deeds(str(f))
 
 
+def test_deeds_report_runs_on_a_copy_and_leaves_no_file_behind(tmp_path, monkeypatch):
+    from deeds_mcp import desktop
+    f = tmp_path / "c.pbs"
+    f.write_bytes(b"x")
+    seen = []
+
+    def fake_run(cmd, **kw):  # DEEDS takes only the circuit and writes <name>.txt next to it
+        seen.append(cmd)
+        Path(cmd[2]).with_suffix(".txt").write_text("report")
+
+    monkeypatch.setattr(desktop, "deeds_exe", lambda: "deeds.exe")
+    monkeypatch.setattr(desktop.subprocess, "run", fake_run)
+    assert desktop.deeds_report(str(f)) == "report"
+    assert seen[0][:2] == ["deeds.exe", "-r"] and len(seen[0]) == 3 and Path(seen[0][2]).parent != tmp_path
+    assert [p.name for p in tmp_path.iterdir()] == ["c.pbs"]
+
+
 def test_entry_point_function_exists():
     server = importlib.import_module("deeds_mcp.server")
     assert callable(server.main)
