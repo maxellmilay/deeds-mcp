@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- New layout for created and edited circuits. They are much more compact and read left to right: a 4-bit
+  adder/subtractor went from 598 x 544 grid units to 350 x 148, and a 16-bit adder now fits the default A4 page.
+  Circuits that are too wide continue in a second row. Switches now always stand on the left.
+- `create_circuit`, `edit_circuit` and `minimize` return `names_in_file`, which maps your gate and flip-flop names to
+  the names the other tools use (`g1`, `ff1`, ...).
+
 ## 0.4.0
 
 - New `minimize` tool: the smallest SOP and POS of a function of up to 8 variables, with don't-cares, from minterms,

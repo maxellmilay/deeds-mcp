@@ -36,7 +36,8 @@ A PyPI version cannot be replaced, so never tag without the owner's approval.
 ## Gotchas
 
 **Names.** The reader renames gates `g1, g2, ...` and flip-flops `ff1, ff2, ...` in placement order. `edit_circuit` and
-`simulate(initial=...)` use those names, not the ones given to `create_circuit`.
+`simulate(initial=...)` use those names, not the ones given to `create_circuit`, whose result maps between them
+(`names_in_file`).
 
 **Page size.** Files are written in the unstamped 1.036 format, which has no page field, so the server can only warn
 (`summary()["page"]`). In DEEDS-saved 1.043 files, dword index 3 is the page (0 = A4 vertical, 2 = A3 horizontal) and
@@ -64,12 +65,10 @@ In this order; the reasons matter more than the version numbers.
 
 1. **`minimize` (0.4.0, done).** The minimiser itself is `qm.py`, which has no file access so that FSM synthesis can use
    it for next-state and output equations.
-2. **One compact layout engine (0.5.0).** Merge `layout` and `layout_seq` in `writer.py`, then compact, so that the
-   4-bit adder/subtractor (about 598 x 544) fits A4 vertical (400 x 567).
-   - The reader takes connections from stored links, not wire coordinates, so a read-back test cannot see nets that
-     overlap on the page. Test the wire geometry too.
-   - Gate names (`g1, g2, ...`) follow position, so compacting renumbers them. Return a map from the caller's names.
-   - Design it for rows of pins on the top and bottom of a part; the current router only suits pins on the sides.
+2. **One compact layout engine (0.5.0, done).** `layout.py`, described in its docstring. The reader takes connections from
+   stored links, not wire coordinates, so `tests/geometry.py` checks what is drawn: nets that touch, wires through
+   parts, overlapping parts and misplaced wire ends. Keep using it for any new kind of part. `Pin.row` already supports
+   pins on the top and bottom of a part, for library parts, but so far no part uses it.
 3. **Library parts in `create_circuit` (0.6.0).** Start with the measured ones (Cnt4, Univ4, 3-8 decoder, 4-1
    multiplexer); warn for the others. `tools/gen_lib.py` already writes probe circuits containing them. Also let
    `truth_table`, `compare_circuits` and `export_verilog` handle decoders and multiplexers.

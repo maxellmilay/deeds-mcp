@@ -59,14 +59,13 @@ def test_page_fit_small_circuit_fits_default_page(make):
     assert fit["fits_default_a4_vertical"] is True and "warning" not in fit
 
 
-def test_page_fit_warns_for_the_adder_and_suggests_a3_horizontal(make):
-    inputs, gates, outputs = adder_subtractor()
-    path = make("add", inputs, gates, outputs)
-    fit = writer.page_fit(pbs.Circuit(path))
-    assert fit["fits_default_a4_vertical"] is False
-    assert fit["smallest_work_area"] == "A3 horizontal"
-    assert "Work Area Setup" in fit["warning"]
-    assert writer.create_circuit(path + ".again.pbs", inputs, gates, outputs)["page"]["warning"]
+def test_page_fit_warns_when_too_tall_and_names_the_page_that_fits(make, tmp_path):
+    inputs = [f"I{k}" for k in range(45)]  # a column of 45 switches is taller than an A4 page
+    gates = [{"name": f"g{k}", "type": "OR", "inputs": inputs[k:k + 3]} for k in range(0, 45, 3)]
+    made = writer.create_circuit(str(tmp_path / "tall.pbs"), inputs, gates, {f"O{k}": f"g{k}" for k in range(0, 45, 3)})
+    assert made["page"]["fits_default_a4_vertical"] is False
+    assert made["page"]["smallest_work_area"] == "A3 vertical"
+    assert "Work Area Setup" in made["page"]["warning"]
 
 
 def test_bcd_decoder_fits_the_default_page(make):

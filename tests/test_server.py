@@ -61,7 +61,7 @@ def test_deeds_report_runs_on_a_copy_and_leaves_no_file_behind(tmp_path, monkeyp
 def test_entry_point_function_exists():
     server = importlib.import_module("deeds_mcp.server")
     assert callable(server.main)
-    assert importlib.import_module("deeds_mcp").__version__ == "0.4.0"
+    assert importlib.import_module("deeds_mcp").__version__ == "0.5.0"
 
 
 def test_python_dash_m_starts_and_answers_an_mcp_request():

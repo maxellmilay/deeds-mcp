@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "deeds-mcp",
   "display_name": "DEEDS MCP",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Read, check, simulate, draw and create DEEDS .pbs circuits: gates, latches, flip-flops, clocks, library parts and timing diagrams.",
   "long_description": "Works with DEEDS (Deeds-DcS) circuit files. Reads and writes .pbs files directly and simulates them with its own engine, so only open_in_deeds and deeds_report need DEEDS installed (Windows). Unofficial; not affiliated with DEEDS.",
   "author": { "name": "maxellmilay", "url": "https://github.com/maxellmilay" },

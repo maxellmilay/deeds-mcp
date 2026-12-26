@@ -138,7 +138,8 @@ src/deeds_mcp/
   compare_export.py  tools: compare_circuits, export_verilog
   qm.py              exact two-level minimisation (Quine-McCluskey)
   minimize.py        tool: minimize, with the Karnaugh map drawing
-  writer.py          tools: create/edit/rename; layout, routing and the page-size check
+  layout.py          places the parts and routes the wires of new circuits
+  writer.py          tools: create/edit/rename; the .pbs writer and the page-size check
   desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
   app.py, server.py  the FastMCP app and the `deeds-mcp` entry point
 tests/               pytest suite (no DEEDS install needed)
@@ -168,7 +169,7 @@ checks that the `mcp-name` comment at the top of this README matches the name in
 - Gate-level circuits and D, JK and T flip-flops are supported. Other DEEDS parts are drawn as labelled boxes and
   reported as unsupported.
 - Parts rotated by DEEDS (orientation 2 or 3) are drawn as plain boxes in schematics.
-- Layouts are automatic and can be wide. Long chains such as a ripple-carry adder need a larger work area.
+- Layouts are automatic. Very large circuits (more than about 40 switches, or hundreds of gates) need a larger work area.
 - The `.pbs` format notes come from reverse engineering sample files. Other DEEDS versions may differ.
 
 ## License
