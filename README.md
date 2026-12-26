@@ -23,8 +23,10 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 | `compare_circuits` | Check two circuits behave the same, matching inputs by name | No |
 | `timing_diagram`, `run_test_sequence`, `device_timing` | DEEDS-style timing diagrams (PNG) | No |
 | `render_circuit` | Draw a `.pbs` as an SVG (and PNG) schematic | No |
-| `export_verilog` | Structural Verilog of the circuit | No |
-| `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, clocks and test sequences; auto-placed and wired | No |
+| `minimize` | Smallest SOP and POS of a function (up to 8 variables), Karnaugh map, and an optional AND-OR, OR-AND, NAND-only or NOR-only circuit | No |
+| `synthesize_fsm` | Moore or Mealy state table to state codes, D/JK/T flip-flop equations and a finished, checked circuit | No |
+| `export_verilog` | Structural Verilog of the circuit (no flip-flops, counters or registers yet) | No |
+| `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, library parts, clocks and test sequences; auto-placed and wired | No |
 | `edit_circuit`, `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
 | `open_in_deeds` | Open a circuit in the DEEDS window | **Yes (Windows)** |
 | `deeds_report` | Run DEEDS's batch mode and return its component/authorship report | **Yes (Windows)** |
@@ -32,8 +34,8 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 Only the last two need DEEDS. Everything else works anywhere Python runs, with no DEEDS installation.
 
 **Library parts** (decoders 2-4 and 3-8, multiplexers 2-1 and 4-1, UCnt4, universal counters Cnt4 and Cnt8,
-universal registers Univ4 and Univ8) can be read, drawn and simulated. They cannot yet be created with
-`create_circuit`.
+universal registers Univ4 and Univ8) can be read, drawn, simulated and created. `create_circuit` warns when it uses one
+whose behaviour has not been measured in DEEDS (see below).
 
 ![A full adder drawn by render_circuit](https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/screenshots/full-adder.png)
 
@@ -135,7 +137,11 @@ src/deeds_mcp/
   analysis.py        tools: list/read/check/truth_table/simulate/timing diagrams/test sequences
   render.py          tool: schematic drawing (SVG/PNG)
   compare_export.py  tools: compare_circuits, export_verilog
-  writer.py          tools: create/edit/rename; layout, routing and the page-size check
+  qm.py              exact two-level minimisation (Quine-McCluskey)
+  minimize.py        tool: minimize, with the Karnaugh map drawing
+  layout.py          places the parts and routes the wires of new circuits
+  fsm.py             tool: synthesize_fsm
+  writer.py          tools: create/edit/rename; the .pbs writer and the page-size check
   desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
   app.py, server.py  the FastMCP app and the `deeds-mcp` entry point
 tests/               pytest suite (no DEEDS install needed)
@@ -165,7 +171,7 @@ checks that the `mcp-name` comment at the top of this README matches the name in
 - Gate-level circuits and D, JK and T flip-flops are supported. Other DEEDS parts are drawn as labelled boxes and
   reported as unsupported.
 - Parts rotated by DEEDS (orientation 2 or 3) are drawn as plain boxes in schematics.
-- Layouts are automatic and can be wide. Long chains such as a ripple-carry adder need a larger work area.
+- Layouts are automatic. Very large circuits (more than about 40 switches, or hundreds of gates) need a larger work area.
 - The `.pbs` format notes come from reverse engineering sample files. Other DEEDS versions may differ.
 
 ## License

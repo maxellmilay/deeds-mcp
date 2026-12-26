@@ -51,4 +51,4 @@ def test_render_of_the_adder_reports_its_size(make, tmp_path):
     inputs, gates, outputs = adder_subtractor()
     path = make("add", inputs, gates, outputs)
     r = render.render_circuit(path, str(tmp_path / "a.svg"))
-    assert r["size_units"][0] > 400                              # wider than an A4 page, hence the page warning
+    assert 200 < r["size_units"][0] <= 400 and r["size_units"][1] <= 567  # fits an A4 page

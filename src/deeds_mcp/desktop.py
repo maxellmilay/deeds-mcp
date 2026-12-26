@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,8 +40,13 @@ def deeds_report(path: str) -> str:
     """Run DEEDS's documented batch mode (-r) and return its component/authorship report (Windows)."""
     exe, target = deeds_exe(), circuit_file(path)
     with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "report.txt"
-        subprocess.run([exe, "-r", target, str(out)], timeout=60, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # DEEDS writes <circuit name>.txt next to the circuit and rejects an output path, so give it a copy.
+        copy = Path(shutil.copy(target, tmp))
+        out = copy.with_suffix(".txt")
+        try:
+            subprocess.run([exe, "-r", str(copy)], timeout=30, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise ValueError("DEEDS did not finish the report; it may have been showing an error message.") from None
         if not out.is_file():
             raise ValueError("DEEDS did not produce a report.")
         text = out.read_bytes().decode("utf-8", "replace")

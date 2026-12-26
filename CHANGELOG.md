@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0
+
+New tools:
+- `minimize`: the smallest SOP and POS of a function of up to 8 variables, with don't-cares, from minterms, maxterms, a
+  truth table or an existing circuit. It lists the prime implicants, draws the Karnaugh map (2 to 4 variables) and can
+  create the circuit with AND-OR, OR-AND, NAND-only or NOR-only gates.
+- `synthesize_fsm`: turns a Moore or Mealy state table into state codes, D, JK or T flip-flop equations and a finished
+  circuit, which is simulated for every state and input and compared with the table.
+
+Creating circuits:
+- `create_circuit` can use library parts: counters, registers, decoders and multiplexers (`parts`). It warns when the
+  behaviour of a part was not measured in DEEDS.
+- New layout. Circuits are much more compact and read left to right: a 4-bit adder/subtractor went from 598 x 544 grid
+  units to 350 x 148. Circuits that are too wide continue in a second row. Switches now always stand on the left.
+- `create_circuit`, `edit_circuit`, `minimize` and `synthesize_fsm` return `names_in_file`, which maps your names to the
+  names the other tools use (`g1`, `ff1`, `u1`, ...).
+
+Analysis:
+- `truth_table`, `compare_circuits` and `export_verilog` work with decoders and multiplexers.
+
+Fixed:
+- `deeds_report` timed out, because DEEDS rejects the output path it was given.
+- `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
+  reports that counters and registers are not supported.
+- `create_circuit` silently kept only the last of several gates with the same name if the circuit had a clock.
+
 ## 0.3.2
 
 - Added an icon, and screenshots for the Claude Desktop extension.

@@ -1,7 +1,7 @@
 """Zero-delay logic simulation: gates, flip-flops, clocks and library parts."""
 from __future__ import annotations
 
-from .pbs import Circuit, Part, lib_def
+from .pbs import Circuit, Part, lib_def, num
 
 
 # ---------------------------------------------------------------- flip-flops and timing
@@ -34,37 +34,8 @@ def ff_async(pr, clr, active_low: bool = True):
     return False, None
 
 
-def _num(bits):
-    """Bits (MSB first, each 0/1/None) -> int, or None if any is unknown."""
-    if any(b is None for b in bits):
-        return None
-    return int("".join(map(str, bits)), 2) if bits else 0
-
-
 def _bits(n: int | None, width: int):
     return [None] * width if n is None else [int(b) for b in format(n, f"0{width}b")]
-
-
-def lib_comb(kind: str, v: dict) -> dict:
-    """Combinational library parts (decoder, mux): pin values -> output pin values. Unconnected pins read None."""
-    if kind.startswith("LIB_DECODER"):
-        n = int(kind[-1]) if kind.endswith("8") else 2
-        bits = 3 if kind.endswith("_8") else 2
-        outs = 8 if bits == 3 else 4
-        en, addr = v.get("EN"), _num([v.get(f"A{i}") for i in range(bits - 1, -1, -1)])
-        if en == 0:
-            return {f"Y{i}": 0 for i in range(outs)}
-        if en is None or addr is None:
-            return {f"Y{i}": None for i in range(outs)}
-        return {f"Y{i}": int(i == addr) for i in range(outs)}
-    if kind.startswith("LIB_MUX"):
-        four = kind.endswith("4_1")
-        idx = _num([v.get("S1"), v.get("S0")] if four else [v.get("S0")])
-        ins = [v.get(f"I{i}") for i in range(4 if four else 2)]
-        if idx is None:
-            return {"Q": ins[0] if all(x == ins[0] for x in ins) else None}
-        return {"Q": ins[idx]}
-    raise KeyError(kind)
 
 
 def lib_seq(kind: str, q, now: dict, pre: dict, edge: bool):
@@ -82,7 +53,7 @@ def lib_seq(kind: str, q, now: dict, pre: dict, edge: bool):
             return None if q is None else (q + 1) % 16
         ld, en, et, ud = pre.get("LD"), pre.get("En"), pre.get("Et"), pre.get("U/D'")
         if ld == 1:
-            return _num([pre.get(f"P{i}") for i in range(width - 1, -1, -1)])
+            return num([pre.get(f"P{i}") for i in range(width - 1, -1, -1)])
         if ld is None:
             return None
         if en == 0 or et == 0:
@@ -98,7 +69,7 @@ def lib_seq(kind: str, q, now: dict, pre: dict, edge: bool):
             return [None] * width
         if not edge:
             return q
-        mode = _num([pre.get("S1"), pre.get("S0")])
+        mode = num([pre.get("S1"), pre.get("S0")])
         if mode is None:
             return [None] * width
         if mode == 0:
@@ -147,7 +118,7 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
         return {nm: (src.get(c.lib_net(u, nm)) if c.lib_net(u, nm) is not None else None) for nm in names}
 
     def publish_lib(u):
-        out = lib_state_outputs(u, lstate[u.id], lib_pins(u, nets)) if u.id in lstate else lib_comb(u.kind, lib_pins(u, nets))
+        out = lib_state_outputs(u, lstate[u.id], lib_pins(u, nets))
         for nm, v in out.items():
             n = c.lib_net(u, nm)
             if n is not None:
@@ -204,13 +175,6 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
                     if new != lstate[u.id]:
                         lstate[u.id] = new
                         changed = True
-                else:
-                    out = lib_comb(u.kind, lib_pins(u, nets))
-                    for nm, v in out.items():
-                        n = c.lib_net(u, nm)
-                        if n is not None and nets.get(n, "unset") != v:
-                            nets[n] = v
-                            changed = True
             if not changed:
                 break
             ref = dict(nets)
