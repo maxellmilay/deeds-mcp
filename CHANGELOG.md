@@ -24,6 +24,8 @@ Fixed:
 - `deeds_report` timed out, because DEEDS rejects the output path it was given.
 - `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
   reports that counters and registers are not supported.
+- DEEDS could not load circuits with an XNOR gate ("Error loading the circuit file"). XNOR is now written as an XOR and a
+  NOT. `check_circuit` reports files with the old gate, and `edit_circuit` makes a corrected copy.
 - Flip-flops with an unconnected preset or clear pin showed `--` (unknown) in DEEDS. `create_circuit` now holds unused
   `PR` and `CLR` pins at 1, `check_circuit` reports unconnected ones as a problem, and the simulator reads them as
   unknown, like DEEDS.

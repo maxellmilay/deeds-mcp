@@ -36,7 +36,8 @@ connections at one point use a junction part.
 | 0x03B0 / 0x03A0 / 0x03E0 | input switch / clock / output |
 | 0x0A00 | text note; 0x09F0 is an annotation box that only holds a name |
 | 0x1010 | NOT |
-| 0x1100, 0x1200, 0x1300, 0x1400, 0x1500, 0x1600 | AND, NAND, OR, NOR, XOR, XNOR (+0x10 per input beyond 1) |
+| 0x1100, 0x1200, 0x1300, 0x1400, 0x1500 | AND, NAND, OR, NOR, XOR (+0x10 per input: 0x1120 has 2; DEEDS has 2, 3, 4, 5, 6 and 8) |
+| unknown | XNOR. Not 0x16n0: DEEDS refuses to load it |
 | 0x2100 / 0x2110 | D flip-flop, positive / negative edge |
 | 0x2150 / 0x2160 | JK flip-flop, positive / negative edge |
 | 0x4220 / 0x4230 | decoder 2-4 / 3-8 |

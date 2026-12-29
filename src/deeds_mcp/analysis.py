@@ -66,6 +66,9 @@ def check_circuit(path: str) -> dict:
             issues.append(f"{where}: {bad} input(s) not driven")
         if 0 not in g.links:
             issues.append(f"{where}: output not connected")
+        if g.kind == "XNOR":
+            issues.append(f"{where}: DEEDS cannot load this file, because versions before 0.4.0 wrote XNOR gates with a wrong part code; "
+                          "make a copy with edit_circuit, which replaces them with XOR and NOT, or create the circuit again")
     for o in c.outputs:
         if not c.unsupported and not (c.drivers.get(c.out_net(o)) or c.out_net(o) in c.ff_out_nets):
             issues.append(f"Output {o.name}: not driven")

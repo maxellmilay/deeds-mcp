@@ -47,7 +47,9 @@ whose behaviour has not been measured in DEEDS (see below).
   terminal-count output when the count-enable `Et` is low, the register's clear behaviour, and unconnected inputs
   (which read as unknown, `X`) other than a flip-flop's preset.
 - **Seen in DEEDS:** an unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released.
-  `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XNOR gate that has both inputs on one signal.
+  `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XOR gate that has both inputs on one signal, and a NOT.
+- **Loaded in DEEDS:** every gate size, flip-flop and library part that `create_circuit` writes. The part code of DEEDS's own
+  XNOR gate is not known, so an XNOR is written as an XOR and a NOT.
 - Simulation is zero-delay: no gate timing or glitches.
 - The test suite builds circuits with the tools themselves (an adder/subtractor checked over all 512 input
   combinations, a BCD-to-7-segment decoder, latches and flip-flops) and needs no DEEDS installation.

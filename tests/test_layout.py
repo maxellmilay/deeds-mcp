@@ -50,7 +50,7 @@ def connections(path, names):
         for nm, _, _, d in lib_def(u)[4].values():
             if d == "out" and c.lib_net(u, nm) is not None:
                 source[c.lib_net(u, nm)] = f"{back[u.name]}.{nm}"
-    got = {back[g.name]: (g.kind, sorted(source[n] for n in c.gate_nets(g))) for g in c.gates}
+    got = {back.get(g.name, g.name): (g.kind, sorted(source[n] for n in c.gate_nets(g))) for g in c.gates}
     for f in c.ffs:
         pins = ("d", "j", "k", "clk", "pr", "clr")[(f.ff[0] == "JK"):]
         got[back[f.name]] = {p.upper(): source[c.ff_net(f, p)] for p in pins if (f.ff[0] == "D" or p != "d") and (f.ff[0] == "JK" or p not in "jk") and c.ff_net(f, p) is not None}
@@ -67,6 +67,11 @@ def check(path, inputs, gates, outputs, **kw):
     want |= {u["name"]: u["pins"] for u in kw.get("parts", [])}
     want |= {f"output {o}": s for o, s in outputs.items()}
     got = connections(str(path), made["names_in_file"])
+    xnors = [g["name"] for g in gates if g["type"] == "XNOR"]
+    for name in [n for n in got if n in xnors or n.startswith("tie")]:  # an XNOR is written as an XOR and a NOT
+        kind, (xor,) = got[name]
+        assert kind == "NOT" and got[xor][0] == "XOR"
+        got[name] = "XNOR", got.pop(xor)[1]
     for name in [n for n in got if n.startswith("tie")]:  # an omitted PR or CLR is held at 1 by XNOR(s, s)
         kind, (a, b) = got.pop(name)
         assert kind == "XNOR" and a == b and a in [*inputs, *kw["clocks"]]

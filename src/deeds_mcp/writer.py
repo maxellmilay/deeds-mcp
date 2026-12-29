@@ -13,7 +13,7 @@ from .pbs import CLOCK, Circuit, GATES, INPUT, JUNCTION, LIB, NOT, OUTPUT, WIRE
 
 # ---------------------------------------------------------------- writing
 
-GATE_BASE = {v: k for k, v in GATES.items()}
+GATE_BASE = {v: k for k, v in GATES.items() if v != "XNOR"}  # DEEDS rejects files with 0x16n0; its own XNOR code is not known
 GATE_PINS = {2: [(2, -6), (3, -2)], 3: [(2, -6), (1, -4), (3, -2)], 4: [(4, -8), (2, -6), (3, -2), (5, 0)]}
 LABEL = re.compile(r"[A-Za-z0-9_!+\-]{1,16}")
 
@@ -144,12 +144,20 @@ def layout(inputs: list[str], clocks: list[str], gates: dict[str, tuple[str, lis
     ffs: name -> (kind 'D' or 'JK', edge 'PET' or 'NET', {pin name: source}). A flip-flop's outputs are the nets
     'name.Q' and 'name.QN'. seqs: switch name -> segment durations in ps (start at 0, alternating).
     libs: name -> (type from LIB_TYPES, {pin name: source}); their outputs are nets such as 'name.Q3'.
+    An XNOR is written as an XOR and a NOT; its name stands for the NOT.
     """
     seqs, libs = seqs or {}, libs or {}
     for n in (*inputs, *clocks, *outputs):
         check_label(n)
     if not (inputs or clocks) or not outputs:
         raise ValueError("A circuit needs at least one input (or clock) and one output")
+    wanted, gates = gates, {}
+    for g, (kind, srcs) in wanted.items():
+        if kind == "XNOR" and len(srcs) in GATE_PINS:
+            xor = next(n for k in itertools.count(1) if (n := f"{g}_xor{k}") not in {*inputs, *clocks, *wanted, *ffs, *libs, *gates})
+            gates[xor], gates[g] = ("XOR", srcs), ("NOT", [xor])
+        else:
+            gates[g] = (kind, srcs)
     names = [*inputs, *clocks, *gates, *ffs, *libs]
     if len(set(names)) != len(names):
         raise ValueError("Input, clock, gate, flip-flop and part names must all be different")
@@ -175,7 +183,7 @@ def layout(inputs: list[str], clocks: list[str], gates: dict[str, tuple[str, lis
     # view, grid, 5 zero fields, default-sequence name length, FPGA pin count, FPGA board, part count
     head = b"\x1fd-DcS Circuit File (V= 1.036)\r\n".ljust(40, b"\0")
     head += struct.pack("<11I", 0, 5, 20, 0, 0, 0, 0, 0, 0, 0, len(parts))
-    return head + b"".join(map(encode, parts)), {n.name: ids[n.name] for n in nodes}
+    return head + b"".join(map(encode, parts)), {n: ids[n] for n in (*wanted, *ffs, *libs)}
 
 
 # DEEDS work areas in grid units (the dashed border measured on an A4 vertical page: 400 x 567; sizes scale with cm).
@@ -226,10 +234,10 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
 
     inputs: switch labels. gates: [{"name": "n1", "type": "NAND", "inputs": ["A", "B"]}, ...] where each
     input is a switch or gate name (loops such as latches are allowed). outputs: {"Sum": "n1"}.
-    Types: NOT (1 input); AND NAND OR NOR XOR XNOR (2-4 inputs; chain gates for more).
+    Types: NOT (1 input); AND NAND OR NOR XOR XNOR (2-4 inputs; chain gates for more). An XNOR is drawn as an XOR and a NOT.
     clocks: clock labels (usable as sources). flipflops: [{"name": "ff1", "type": "D" | "JK" | "T", "edge": "PET"
     (default) | "NET", "D": src, "CLK": src, "PR": src, "CLR": src}] (JK uses J and K, T uses T; PR and CLR are
-    optional and active low; DEEDS reads an unconnected one as unknown, so an omitted one is held at 1 by an added XNOR gate). Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
+    optional and active low; DEEDS reads an unconnected one as unknown, so an omitted one is held at 1 by an added XOR and NOT). Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
     JK with J and K tied together. sequences: {"D": [300, 700, 500]} gives a switch a saved test sequence of
     alternating segment lengths in ns (starting from 0).
     clock_period_ns: period of every clock, a multiple of 10 from 200 to 2000 (DEEDS offers 200 nS upward; only 200
@@ -277,7 +285,7 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
             kind = "JK"
         ffs[name] = (kind, edge, f)
     net = {name: (str(g["type"]).upper(), list(g["inputs"])) for name, g in unique(gates, "gate").items()}
-    # DEEDS reads an unconnected PR or CLR as unknown, and then so is Q. XNOR of a signal with itself is a 1 without glitches.
+    # DEEDS reads an unconnected PR or CLR as unknown, and then so is Q. XNOR (XOR and NOT) of a signal with itself is a 1 without glitches.
     ties: dict[str, str] = {}
     for _, _, f in ffs.values():
         for pin, other in (("PR", "CLR"), ("CLR", "PR")):
