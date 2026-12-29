@@ -2,18 +2,25 @@
 from __future__ import annotations
 
 from pathlib import Path
-import itertools
 import re
 import struct
 
+from .analysis import check_circuit
 from .app import WRITES_NEW_FILE, mcp
-from .pbs import CLOCK, Circuit, GATES, INPUT, JUNCTION, NOT, OUTPUT, WIRE
+from .desktop import opens_in_deeds
+from .layout import Node, Pin, arrange
+from .library import LEVELS, LIB, LIB_TYPES, side
+from .pbs import BUF, CLOCK, Circuit, GATES, INPUT, JUNCTION, NOT, OUTPUT, WIRE
 
 
 # ---------------------------------------------------------------- writing
 
-GATE_BASE = {v: k for k, v in GATES.items()}
-GATE_PINS = {2: [(2, -6), (3, -2)], 3: [(2, -6), (1, -4), (3, -2)], 4: [(4, -8), (2, -6), (3, -2), (5, 0)]}
+GATE_BASE = {v: k for k, v in GATES.items()}  # for XNOR this is the last one, 0x7800
+GATE_PINS = {2: [(2, -6), (3, -2)], 3: [(2, -6), (1, -4), (3, -2)], 4: [(4, -8), (2, -6), (3, -2), (5, 0)],
+             5: [(4, -8), (2, -6), (1, -4), (3, -2), (5, 0)], 6: [(6, -10), (4, -8), (2, -6), (3, -2), (5, 0), (7, 2)],
+             8: [(8, -12), (6, -10), (4, -8), (2, -6), (3, -2), (5, 0), (7, 2), (9, 4)]}
+SINGLE = {"NOT": NOT, "BUF": BUF}
+FIXED = {"HIGH": "=1", "LOW": "=0"}  # sources for layout() that stand for DEEDS's High Level and Low Level parts
 LABEL = re.compile(r"[A-Za-z0-9_!+\-]{1,16}")
 
 
@@ -67,104 +74,6 @@ def encode(p: dict) -> bytes:
     return b + bytes(8)
 
 
-def layout(inputs: list[str], gates: dict[str, tuple[str, list[str]]], outputs: dict[str, str]) -> bytes:
-    """Place and route. Each gate owns a horizontal band and each net its own vertical track, so nothing overlaps."""
-    names = [*inputs, *gates]
-    for n in (*inputs, *outputs):
-        check_label(n)
-    if not inputs or not outputs:
-        raise ValueError("A circuit needs at least one input and one output")
-    if len(set(names)) != len(names):
-        raise ValueError("Input and gate names must all be different")
-    if len(gates) > 300:
-        raise ValueError("Too many gates (limit 300)")
-    for g, (kind, srcs) in gates.items():
-        if not (kind == "NOT" and len(srcs) == 1 or kind in GATE_BASE and len(srcs) in GATE_PINS):
-            raise ValueError(f"{g}: {kind} with {len(srcs)} input(s) is not supported (NOT takes 1, others 2-4)")
-    for s in [s for _, srcs in gates.values() for s in srcs] + list(outputs.values()):
-        if s not in names:
-            raise ValueError(f"Unknown source '{s}'")
-
-    level, todo = dict.fromkeys(inputs, 0), dict(gates)
-    while todo:
-        ready = [g for g, (_, srcs) in todo.items() if all(s in level for s in srcs)]
-        if not ready:  # feedback: place the gate with the fewest unresolved sources first
-            ready = [min(todo, key=lambda g: sum(s not in level for s in todo[g][1]))]
-        for g in ready:
-            level[g] = 1 + max((level[s] for s in todo.pop(g)[1] if s in level), default=0)
-
-    parts: list[dict] = []
-
-    def add(code, xy, orient, label=""):
-        parts.append({"code": code, "xy": xy, "orient": orient, "label": label, "links": {}})
-        return parts[-1]
-
-    def join(a, pa, b, pb):
-        def flag(p, pin):
-            return 4 if p["code"] == OUTPUT or (p["code"] >= 0x1000 and pin) else 0
-        a["links"][pa], b["links"][pb] = (pb, flag(b, pb), b), (pa, flag(a, pa), a)
-
-    source, track = {}, {}
-    sinks: dict[str, list] = {n: [] for n in names}  # (part, pin, x, y, return track or None)
-    for k, i in enumerate(inputs):
-        source[i], track[i] = (add(INPUT, (8 + 16 * k, 8), 3, i), 12 + 16 * k, 22), 12 + 16 * k
-    x, y = 16 + 16 * len(inputs), 40
-    for lv in range(1, max(level.values()) + 1):
-        col = [g for g in gates if level[g] == lv]
-        back = {s: x + 4 * k for k, s in enumerate(dict.fromkeys(s for g in col for s in gates[g][1] if level[s] >= lv))}
-        x += 4 * len(back) + (4 if back else 0)
-        for k, g in enumerate(col):
-            kind, srcs = gates[g]
-            code, pins, width = (NOT, [(1, -4)], 10) if kind == "NOT" else (GATE_BASE[kind] + 16 * len(srcs), GATE_PINS[len(srcs)], 14)
-            p = add(code, (x, y), 0)
-            for (pin, dy), s in zip(pins, srcs):
-                sinks[s].append((p, pin, x - 2, y + dy, back.get(s)))
-            source[g], track[g] = (p, x + width, y - 4), x + 20 + 4 * k
-            y += 16
-        x += 28 + 4 * len(col)
-    for o, s in outputs.items():
-        sinks[s].append((add(OUTPUT, (x + 6, y), 0, o), 1, x, y - 4, None))
-        y += 16
-
-    for n in names:
-        if not sinks[n]:
-            continue
-        part, sx, sy = source[n]
-        t, ends = track[n], {(source[n][1], source[n][2]): [(part, 0)]}
-        columns: dict[int, set] = {t: {sy}}
-        rows = [((sx, sy), (t, sy))] if sx != t else []
-        for ret in dict.fromkeys(s[4] for s in sinks[n] if s[4] is not None):
-            columns[t].add(y)
-            columns[ret] = {y}
-            rows.append(((ret, y), (t, y)))
-            y += 4
-        for p, pin, ex, ey, ret in sinks[n]:
-            v = t if ret is None else ret
-            columns[v].add(ey)
-            rows.append(((v, ey), (ex, ey)))
-            ends.setdefault((ex, ey), []).append((p, pin))
-        segments = rows + [((v, a), (v, b)) for v, ys in columns.items() for a, b in itertools.pairwise(sorted(ys))]
-        for a, b in segments:
-            w = add(WIRE, (*a, *b), 4 if a[1] == b[1] else 5)
-            ends.setdefault(a, []).append((w, 1))
-            ends.setdefault(b, []).append((w, 2))
-        for (px, py), e in ends.items():
-            if len(e) == 2:
-                join(*e[0], *e[1])
-            elif len(e) == 3:
-                j = add(JUNCTION, (px, py), 3)
-                for k, (p, pin) in enumerate(e, 1):
-                    join(j, k, p, pin)
-            else:
-                raise ValueError(f"Internal routing error on net {n}")
-    for k, p in enumerate(parts, 1):
-        p["id"] = 16 * k
-    # view, grid, 5 zero fields, default-sequence name length, FPGA pin count, FPGA board, part count
-    head = b"\x1fd-DcS Circuit File (V= 1.036)\r\n".ljust(40, b"\0")
-    head += struct.pack("<11I", 0, 5, 20, 0, 0, 0, 0, 0, 0, 0, len(parts))
-    return head + b"".join(map(encode, parts))
-
-
 FF_CODE = {("D", "PET"): 0x2100, ("D", "NET"): 0x2110, ("JK", "PET"): 0x2150, ("JK", "NET"): 0x2160}
 # input pin -> (pin number, dx, dy) of the wire end, relative to the part position; read from DEEDS-written files
 FF_IN = {"D": {"CLK": (1, -2, -6), "D": (2, -2, -10), "PR": (4, 6, -14), "CLR": (5, 6, 2)},
@@ -172,150 +81,118 @@ FF_IN = {"D": {"CLK": (1, -2, -6), "D": (2, -2, -10), "PR": (4, 6, -14), "CLR": 
 FF_OUT = {"Q": (6, 14, -10), "QN": (7, 14, -2)}
 
 
-def layout_seq(inputs: list[str], clocks: list[str], gates: dict[str, tuple[str, list[str]]],
-               ffs: dict[str, tuple[str, str, dict[str, str]]], outputs: dict[str, str],
-               seqs: dict[str, list[int]] | None = None, period_ns: float = 200) -> bytes:
-    """Like layout, for circuits with clocks and flip-flops. Inputs and clocks stand in a column on the left.
+def gate_node(name: str, kind: str, srcs: list[str]) -> Node:
+    if not (kind in SINGLE and len(srcs) == 1 or kind in GATE_BASE and len(srcs) in GATE_PINS):
+        raise ValueError(f"{name}: {kind} with {len(srcs)} input(s) is not supported (NOT and BUF take 1, others 2, 3, 4, 5, 6 or 8)")
+    code, pins, width = (SINGLE[kind], [(1, -4)], 10) if kind in SINGLE else (GATE_BASE[kind] + 16 * len(srcs), GATE_PINS[len(srcs)], 14)
+    ins = [Pin(n, -2, dy, s) for (n, dy), s in zip(pins, srcs)]
+    return Node(name, code, ins, [Pin(0, width, -4, name)], max(10, 2 - ins[0].dy), max(2, ins[-1].dy + 2), width)
+
+
+def ff_node(name: str, kind: str, edge: str, srcs: dict[str, str]) -> Node:
+    if (kind, edge) not in FF_CODE:
+        raise ValueError(f"{name}: unknown flip-flop {kind} {edge}")
+    bad = set(srcs) - set(FF_IN[kind])
+    if bad:
+        raise ValueError(f"{name}: {kind} flip-flop has no pin {sorted(bad)} (pins: {sorted(FF_IN[kind])})")
+    for need in {"D": ["D", "CLK"], "JK": ["J", "K", "CLK"]}[kind]:
+        if need not in srcs:
+            raise ValueError(f"{name}: pin {need} must be connected")
+    return Node(name, FF_CODE[kind, edge], [Pin(*FF_IN[kind][k], s) for k, s in srcs.items()],
+                [Pin(n, dx, dy, f"{name}.{o}") for o, (n, dx, dy) in FF_OUT.items()], 18, 4, 14)
+
+
+def lib_type(name: str, kind: str) -> str:
+    plain = re.sub(r"[^A-Z0-9]", "", str(kind).upper())
+    for k in LIB_TYPES:
+        if plain == k.replace("_", ""):
+            return k
+    raise ValueError(f"{name}: unknown part type '{kind}' (types: {', '.join(LIB_TYPES)})")
+
+
+def lib_node(name: str, kind: str, srcs: dict[str, str]) -> Node:
+    """A library part. Pin names may be written without punctuation (CL for CL', UD for U/D')."""
+    code = LIB_TYPES[kind]
+    _, _, w, h, pins = LIB[code]
+    plain = lambda s: re.sub(r"[^A-Z0-9]", "", str(s).upper())
+    given = {plain(k): v for k, v in srcs.items()}
+    wanted = {plain(nm): nm for nm, _, _, d in pins.values() if d == "in"}
+    if len(given) != len(srcs) or set(given) - set(wanted):
+        raise ValueError(f"{name}: {kind} has input pins {', '.join(wanted.values())}; got {', '.join(srcs)}")
+    missing = [nm for k, nm in wanted.items() if k not in given]
+    if missing:
+        raise ValueError(f"{name}: connect every input pin of the {kind}; missing {', '.join(missing)} (use HIGH or LOW for a fixed level)")
+    ins, outs = [], []
+    for n, (nm, dx, dy, d) in pins.items():
+        (ins if d == "in" else outs).append(Pin(n, dx, dy, given[plain(nm)] if d == "in" else f"{name}.{nm}"))
+    # Pins on the top and bottom leave at different heights, nearest first, so that their wires do not meet. An input on
+    # the right side goes over the top, above all the others, and so does the upper of two outputs on the left side; the
+    # other one goes below.
+    where = {n: side(pin, w, h) for n, pin in pins.items()}
+    left = sorted((p for p in outs if where[p.number] == "left"), key=lambda p: p.dy)
+    over = sorted((p for p in ins if where[p.number] in ("top", "right")), key=lambda p: p.dx) + left[:-1]
+    for k, p in enumerate(over):
+        p.row = -h - 2 * k
+    ins_below = sorted((p for p in ins if where[p.number] == "bottom"), key=lambda p: p.dx)
+    outs_below = sorted((p for p in outs if where[p.number] == "bottom"), key=lambda p: -p.dx) + left[-1:]
+    # Inputs leave to the left and outputs to the right, so they share heights unless they would have to pass each other.
+    apart = bool(ins_below and outs_below) and max(p.dx for p in ins_below) > min(p.dx for p in outs_below)
+    for k, p in enumerate(outs_below):
+        p.row = max(2, p.dy) + 2 * (k + apart)
+    for k, p in enumerate(ins_below):
+        p.row = max(2, p.dy) + 2 * (k + (len(outs_below) + 1) * apart)
+    rows = [p.row for p in ins + outs]
+    return Node(name, code, ins, outs, max(h, -min(rows)) + 2, max(2, *rows) + 2, w + 2)
+
+
+def layout(inputs: list[str], clocks: list[str], gates: dict[str, tuple[str, list[str]]],
+           ffs: dict[str, tuple[str, str, dict[str, str]]], outputs: dict[str, str],
+           seqs: dict[str, list[int]] | None = None, period_ns: float = 200,
+           libs: dict[str, tuple[str, dict[str, str]]] | None = None) -> tuple[bytes, dict[str, int]]:
+    """Check, place and route a circuit. Returns the file contents and the part id of each gate, flip-flop and library part.
 
     ffs: name -> (kind 'D' or 'JK', edge 'PET' or 'NET', {pin name: source}). A flip-flop's outputs are the nets
     'name.Q' and 'name.QN'. seqs: switch name -> segment durations in ps (start at 0, alternating).
+    libs: name -> (type from LIB_TYPES, {pin name: source}); their outputs are nets such as 'name.Q3'.
+    The sources in FIXED become High Level and Low Level parts.
     """
-    seqs = seqs or {}
-    srcs_all = [*inputs, *clocks]
-    nets = set(srcs_all) | set(gates) | {f"{f}.{o}" for f in ffs for o in FF_OUT}
+    seqs, libs = seqs or {}, libs or {}
     for n in (*inputs, *clocks, *outputs):
         check_label(n)
     if not (inputs or clocks) or not outputs:
         raise ValueError("A circuit needs at least one input (or clock) and one output")
-    allnames = [*inputs, *clocks, *gates, *ffs]
-    if len(set(allnames)) != len(allnames):
-        raise ValueError("Input, clock, gate and flip-flop names must all be different")
-    if any("." in n for n in allnames):
+    names = [*inputs, *clocks, *gates, *ffs, *libs]
+    if len(set(names)) != len(names):
+        raise ValueError("Input, clock, gate, flip-flop and part names must all be different")
+    if (ffs or libs) and any("." in n for n in names):
         raise ValueError("Names may not contain '.'")
-    if len(gates) + len(ffs) > 300:
+    if len(gates) + len(ffs) + len(libs) > 300:
         raise ValueError("Too many parts (limit 300)")
-    nodes: dict[str, dict] = {}
-    for g, (kind, srcs) in gates.items():
-        if not (kind == "NOT" and len(srcs) == 1 or kind in GATE_BASE and len(srcs) in GATE_PINS):
-            raise ValueError(f"{g}: {kind} with {len(srcs)} input(s) is not supported (NOT takes 1, others 2-4)")
-        code, pins, width = (NOT, [(1, -4)], 10) if kind == "NOT" else (GATE_BASE[kind] + 16 * len(srcs), GATE_PINS[len(srcs)], 14)
-        nodes[g] = dict(code=code, h=16, ins=[(pin, -2, dy, s) for (pin, dy), s in zip(pins, srcs)], outs=[(g, 0, width, -4)])
-    for f, (kind, edge, pinsrc) in ffs.items():
-        if (kind, edge) not in FF_CODE:
-            raise ValueError(f"{f}: unknown flip-flop {kind} {edge}")
-        bad = set(pinsrc) - set(FF_IN[kind])
-        if bad:
-            raise ValueError(f"{f}: {kind} flip-flop has no pin {sorted(bad)} (pins: {sorted(FF_IN[kind])})")
-        for need in {"D": ["D", "CLK"], "JK": ["J", "K", "CLK"]}[kind]:
-            if need not in pinsrc:
-                raise ValueError(f"{f}: pin {need} must be connected")
-        nodes[f] = dict(code=FF_CODE[(kind, edge)], h=24,
-                        ins=[(FF_IN[kind][k][0], FF_IN[kind][k][1], FF_IN[kind][k][2], v) for k, v in pinsrc.items()],
-                        outs=[(f"{f}.{o}", pin, dx, dy) for o, (pin, dx, dy) in FF_OUT.items()])
-    for n, nd in nodes.items():
-        for *_, s in nd["ins"]:
-            if s not in nets:
-                raise ValueError(f"{n}: unknown source '{s}' (flip-flop outputs are written name.Q and name.QN)")
-    for s in outputs.values():
+    nodes = [gate_node(g, kind, srcs) for g, (kind, srcs) in gates.items()] + [ff_node(f, *spec) for f, spec in ffs.items()]
+    nodes += [lib_node(u, *spec) for u, spec in libs.items()]
+    nets = {*inputs, *clocks, *(p.net for n in nodes for p in n.outs)}
+    fixed = [k for k, s in FIXED.items() if s in outputs.values() or any(p.net == s for n in nodes for p in n.ins)]
+    nets |= {FIXED[k] for k in fixed}
+    for where, s in [(f"{n.name}: ", p.net) for n in nodes for p in n.ins] + [(f"Output {o}: ", s) for o, s in outputs.items()]:
         if s not in nets:
-            raise ValueError(f"Unknown source '{s}'")
+            raise ValueError(f"{where}Unknown source '{s}'" + (" (outputs of flip-flops and parts are written name.Q, name.QN, name.Q3, ...)" if ffs or libs else ""))
     for k in seqs:
         if k not in inputs:
             raise ValueError(f"A test sequence can only be given to a switch, not '{k}'")
 
-    level = dict.fromkeys(srcs_all, 0)
-    todo = dict(nodes)
-    while todo:
-        ready = [g for g, nd in todo.items() if all(s in level for *_, s in nd["ins"])]
-        if not ready:
-            ready = [min(todo, key=lambda g: sum(s not in level for *_, s in todo[g]["ins"]))]
-        for g in ready:
-            nd = todo.pop(g)
-            lv = 1 + max((level[s] for *_, s in nd["ins"] if s in level), default=0)
-            for o in nd["outs"]:
-                level[o[0]] = lv
-            level[g] = lv
-
-    parts: list[dict] = []
-
-    def add(code, xy, orient, label="", **kw):
-        parts.append({"code": code, "xy": xy, "orient": orient, "label": label, "links": {}, **kw})
-        return parts[-1]
-
-    def join(a, pa, b, pb):
-        def flag(q, pin):
-            return 4 if q["code"] == OUTPUT or (q["code"] >= 0x1000 and pin) else 0
-        a["links"][pa], b["links"][pb] = (pb, flag(b, pb), b), (pa, flag(a, pa), a)
-
-    source, track = {}, {}
-    sinks: dict[str, list] = {n: [] for n in nets}
-    y = 8
-    for k, i in enumerate([*inputs, *clocks]):
-        t = 24 + 4 * k
-        if i in clocks:
-            source[i] = (add(CLOCK, (4, y), 0, i, period=period_ns), 18, y - 4, 0)
-            y += 18
-        else:
-            source[i] = (add(INPUT, (2, y), 0, i, seq=seqs.get(i)), 16, y - 4, 0)
-            y += 14
-        track[i] = t
-    x = 24 + 4 * (len(inputs) + len(clocks)) + 8
-    y = 16
-    for lv in range(1, max(level.values(), default=0) + 1):
-        col = [g for g in nodes if level[g] == lv]
-        back = {s: x + 4 * k for k, s in enumerate(dict.fromkeys(s for g in col for *_, s in nodes[g]["ins"] if level[s] >= lv))}
-        x += 4 * len(back) + (4 if back else 0)
-        idx = 0
-        for g in col:
-            nd = nodes[g]
-            pt = add(nd["code"], (x, y), 0)
-            for pin, dx, dy, s in nd["ins"]:
-                sinks[s].append((pt, pin, x + dx, y + dy, back.get(s)))
-            for name, pin, dx, dy in nd["outs"]:
-                source[name], track[name] = (pt, x + dx, y + dy, pin), x + 20 + 4 * idx
-                idx += 1
-            y += nd["h"]
-        x += 28 + 4 * idx
-    for o, sname in outputs.items():
-        sinks[sname].append((add(OUTPUT, (x + 6, y), 0, o), 1, x, y - 4, None))
-        y += 16
-
-    for n in nets:
-        if not sinks[n]:
-            continue
-        part, sx, sy, spin = source[n]
-        t, ends = track[n], {(sx, sy): [(part, spin)]}
-        columns: dict[int, set] = {t: {sy}}
-        rows = [((sx, sy), (t, sy))] if sx != t else []
-        for ret in dict.fromkeys(q[4] for q in sinks[n] if q[4] is not None):
-            columns[t].add(y)
-            columns[ret] = {y}
-            rows.append(((ret, y), (t, y)))
-            y += 4
-        for pt, pin, ex, ey, ret in sinks[n]:
-            v = t if ret is None else ret
-            columns[v].add(ey)
-            rows.append(((v, ey), (ex, ey)))
-            ends.setdefault((ex, ey), []).append((pt, pin))
-        segments = rows + [((v, a), (v, b)) for v, ys in columns.items() for a, b in itertools.pairwise(sorted(ys))]
-        for a, b in segments:
-            w = add(WIRE, (*a, *b), 4 if a[1] == b[1] else 5)
-            ends.setdefault(a, []).append((w, 1))
-            ends.setdefault(b, []).append((w, 2))
-        for (px, py), e in ends.items():
-            if len(e) == 2:
-                join(*e[0], *e[1])
-            elif len(e) == 3:
-                j = add(JUNCTION, (px, py), 3)
-                for k, (pt, pin) in enumerate(e, 1):
-                    join(j, k, pt, pin)
-            else:
-                raise ValueError(f"Internal routing error on net {n} at {(px, py)} ({len(e)} ends)")
-    for k, pt in enumerate(parts, 1):
-        pt["id"] = 16 * k
+    # Switches and outputs may share a label with a gate or with each other, so their node names get a prefix.
+    sources = [Node(f"in {i}", INPUT, [], [Pin(0, 14, -4, i)], 12, 2, 14, i, {"seq": seqs.get(i)}) for i in inputs]
+    sources += [Node(f"in {i}", CLOCK, [], [Pin(0, 14, -4, i)], 14, 4, 14, i, {"period": period_ns}) for i in clocks]
+    for k in fixed:
+        _, _, w, h, pins = LIB[LEVELS[k]]
+        _, dx, dy, _ = pins[0]
+        sources.append(Node(f"level {k}", LEVELS[k], [], [Pin(0, dx, dy, FIXED[k], dy - 2 if k == "LOW" else dy)], h + 4, 4, w))
+    sinks = [Node(f"out {o}", OUTPUT, [Pin(1, -6, -4, s)], [], 12, 4, 14, o) for o, s in outputs.items()]
+    parts, ids = arrange(sources, nodes, sinks)
+    # view, grid, 5 zero fields, default-sequence name length, FPGA pin count, FPGA board, part count
     head = b"\x1fd-DcS Circuit File (V= 1.036)\r\n".ljust(40, b"\0")
     head += struct.pack("<11I", 0, 5, 20, 0, 0, 0, 0, 0, 0, 0, len(parts))
-    return head + b"".join(map(encode, parts))
+    return head + b"".join(map(encode, parts)), {n: ids[n] for n in (*gates, *ffs, *libs)}
 
 
 # DEEDS work areas in grid units (the dashed border measured on an A4 vertical page: 400 x 567; sizes scale with cm).
@@ -349,67 +226,104 @@ def page_fit(c: Circuit) -> dict:
     return out
 
 
-def summary(path: Path) -> dict:
+def file_checks(path: Path) -> dict:
+    """The checks every written file gets before it is handed over: does DEEDS load it, and is the wiring complete?"""
+    opens, issues = opens_in_deeds(str(path)), check_circuit(str(path))["issues"]
+    out = {"opens_in_deeds": opens, "wiring_problems": issues}
+    if opens is False:
+        out["do_not_use"] = "DEEDS could not load this file. Do not hand it over; report the problem instead."
+    return out
+
+
+def summary(path: Path, ids: dict[str, int]) -> dict:
     c = Circuit(str(path))
     if c.warnings:
         raise ValueError("Written file failed its read-back check: " + "; ".join(c.warnings))
     return {"created": str(path), "inputs": [i.name for i in c.inputs], "outputs": [o.name for o in c.outputs],
-            "gates": len(c.gates), "page": page_fit(c),
+            "gates": len(c.gates), "names_in_file": {name: c.parts[i].name for name, i in ids.items()}, "page": page_fit(c), **file_checks(path),
             "note": "Unstamped file in DEEDS format 1.036. DEEDS converts it when you save it."}
 
 
 @mcp.tool(title="Create circuit", annotations=WRITES_NEW_FILE)
 def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dict[str, str],
                    clocks: list[str] = [], flipflops: list[dict] = [], sequences: dict[str, list[float]] = {},
-                   clock_period_ns: int = 200) -> dict:
+                   clock_period_ns: int = 200, parts: list[dict] = []) -> dict:
     """Create a new .pbs circuit, automatically placed and wired. Never overwrites a file.
 
     inputs: switch labels. gates: [{"name": "n1", "type": "NAND", "inputs": ["A", "B"]}, ...] where each
     input is a switch or gate name (loops such as latches are allowed). outputs: {"Sum": "n1"}.
-    Types: NOT (1 input); AND NAND OR NOR XOR XNOR (2-4 inputs; chain gates for more).
+    Types: NOT, BUF (1 input); AND NAND OR NOR XOR XNOR (2, 3, 4, 5, 6 or 8 inputs; chain gates for more).
+    HIGH and LOW can be used as a source anywhere: they add DEEDS's fixed High Level or Low Level.
     clocks: clock labels (usable as sources). flipflops: [{"name": "ff1", "type": "D" | "JK" | "T", "edge": "PET"
     (default) | "NET", "D": src, "CLK": src, "PR": src, "CLR": src}] (JK uses J and K, T uses T; PR and CLR are
-    optional and active low). Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
+    optional and active low; an omitted one is connected to HIGH, because DEEDS reads an unconnected one as unknown).
+    Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
     JK with J and K tied together. sequences: {"D": [300, 700, 500]} gives a switch a saved test sequence of
     alternating segment lengths in ns (starting from 0).
     clock_period_ns: period of every clock, a multiple of 10 from 200 to 2000 (DEEDS offers 200 nS upward; only 200
     and 250 were checked against DEEDS).
-    Afterwards, verify the result with truth_table, simulate or timing_diagram.
+    parts: library parts, [{"name": "u1", "type": "CNT4", "pins": {"Ck": "CLK", "CL": "R", "LD": "LOW", ...}}]. Connect every
+    input pin. Outputs are sources such as "u1.Q3". In pin names a trailing ' (active low) may be left out for inputs, and
+    P3..P0 means P3, P2, P1, P0. Clocks act on the rising edge unless noted; CL clears at once. Types: inputs -> outputs:
+    UCNT4: Ck, CL -> Q3..Q0, TC. ECNT4: + En. DCNT4, DCNT8: + En, UD (1 = up). BCD, BIQUINARY: + Et (decade counters).
+    CNT4, CNT8: Ck, CL, LD, UD, En, Et, P3..P0 (P7..P0) -> Q3..Q0 (Q7..Q0), TC.
+    UNIV4, UNIV8: Ck, CL, S1, S0 (00 hold, 01 shift right, 10 shift left, 11 load), InR, InL, P3..P0 -> Q3..Q0.
+    PIPO4/8: Ck, CL, E, P3..P0 -> Q3..Q0. PISO4/8: Ck, CL, E, LD, P3..P0 -> Q0. SIPO4/8: Ck, CL, E, In -> Q3..Q0.
+    E_PET, E_NET (D flip-flop with enable, rising or falling edge): Ck, D, E. SR: S, R. SR_LATCH: En, S, R. D_LATCH: En, D.
+    These have optional PR and CL; outputs Q, QN.
+    DEC2_4, DEC3_8, DEC4_16, DEC5_32: A1 A0 ..., EN -> Y0... DEC138: A2..A0, S0, S1, S2 (S1, S2 active low) -> Y0'..Y7'.
+    ENC147: I1..I9 -> Q3'..Q0' (all active low). MUX2_1 ... MUX32_1: I0..., S0... -> Q. DEMUX1_2 ... DEMUX1_32: IN, S0... -> Q0...
+    HALF_ADDER: A, B -> S, Co. FULL_ADDER: + Ci. ADDER4: A3..A0, B3..B0, Ci -> S3..S0, Co, Ov.
+    COMPLEMENTER4: D3..D0, Cpl, Two -> C3..C0. COMPARATOR4: A3..A0, B3..B0 -> LT, EQ, GT. EQUALITY4: -> EQ.
+    MULTIPLIER2: A1 A0 B1 B0 -> M3..M0. MULTIPLIER4: A3..A0, B3..B0, sA, sB (1 = signed) -> M7..M0.
+    names_in_file maps your gate, flip-flop and part names to the names other tools use (g1, ff1, u1, ...).
+    The file is then loaded in DEEDS, out of sight, if DEEDS is installed (opens_in_deeds), and its wiring is checked
+    (wiring_problems). Before handing it over, run verify_in_deeds if DEEDS is installed, and check the design with truth_table,
+    simulate or timing_diagram.
     """
     p = new_file(path)
-    if clocks or flipflops or sequences:
-        ffs = {}
-        inputs, sequences = list(inputs), dict(sequences)
-        for f in flipflops:
-            f = dict(f)
-            for pin in ("PR", "CLR"):
-                if str(f.get(pin, "")).upper() == "HIGH":  # tie inactive: a switch that goes high after 1 ns
-                    sw = f"{f['name']}_{pin}"
-                    inputs.append(sw)
-                    sequences[sw] = [1]
-                    f[pin] = sw
-            name, kind, edge = f.pop("name"), str(f.pop("type")).upper(), str(f.pop("edge", "PET")).upper()
-            if name in ffs:
-                raise ValueError(f"Duplicate flip-flop name '{name}'")
-            if kind == "T":
-                if "T" not in f:
-                    raise ValueError(f"{name}: a T flip-flop needs a T source")
-                f["J"] = f["K"] = f.pop("T")
-                kind = "JK"
-            ffs[name] = (kind, edge, f)
-        net = {g["name"]: (str(g["type"]).upper(), list(g["inputs"])) for g in gates}
-        seqs = {k: [round(float(v) * 1000) for v in vs] for k, vs in sequences.items()}
-        if not 200 <= clock_period_ns <= 2000 or clock_period_ns % 10:
-            raise ValueError("clock_period_ns must be a multiple of 10 between 200 and 2000")
-        save_new(p, layout_seq(inputs, clocks, net, ffs, outputs, seqs, clock_period_ns))
-        return summary(p)
-    net = {}
-    for g in gates:
-        if g["name"] in net:
-            raise ValueError(f"Duplicate gate name '{g['name']}'")
-        net[g["name"]] = (str(g["type"]).upper(), list(g["inputs"]))
-    save_new(p, layout(inputs, net, outputs))
-    return summary(p)
+
+    def unique(items, what):
+        seen = {}
+        for item in items:
+            if item["name"] in seen:
+                raise ValueError(f"Duplicate {what} name '{item['name']}'")
+            seen[item["name"]] = item
+        return seen
+
+    net = {name: (str(g["type"]).upper(), list(g["inputs"])) for name, g in unique(gates, "gate").items()}
+    ffs, libs = unique(flipflops, "flip-flop"), unique(parts, "part")
+    taken = {*inputs, *clocks, *net, *ffs, *libs}
+
+    def source(s):
+        """HIGH and LOW are fixed levels, unless the circuit has something of that name."""
+        return FIXED.get(str(s).upper(), s) if s not in taken else s
+
+    net = {name: (kind, [source(s) for s in srcs]) for name, (kind, srcs) in net.items()}
+    outputs = {o: source(s) for o, s in outputs.items()}
+    for name, f in ffs.items():
+        f = {k: v for k, v in f.items() if k != "name"}
+        kind, edge = str(f.pop("type")).upper(), str(f.pop("edge", "PET")).upper()
+        f = {k: source(v) for k, v in f.items()}
+        if kind == "T":
+            if "T" not in f:
+                raise ValueError(f"{name}: a T flip-flop needs a T source")
+            f["J"] = f["K"] = f.pop("T")
+            kind = "JK"
+        # DEEDS reads an unconnected PR or CLR as unknown, and then so is Q.
+        ffs[name] = (kind, edge, {**f, **{pin: FIXED["HIGH"] for pin in ("PR", "CLR") if pin not in f}})
+    for name, u in libs.items():
+        kind = lib_type(name, u["type"])
+        pins = {("CL" if str(k).upper() == "CLR" else k): source(v) for k, v in u.get("pins", {}).items()}
+        if LIB[LIB_TYPES[kind]][0].startswith(("FF", "LATCH")):  # preset and clear are optional, as in flipflops
+            pins |= {pin: FIXED["HIGH"] for pin in ("PR", "CL") if pin not in {re.sub(r"\W", "", str(k)).upper() for k in pins}}
+        libs[name] = (kind, pins)
+    seqs = {k: [round(float(v) * 1000) for v in vs] for k, vs in sequences.items()}
+    if not 200 <= clock_period_ns <= 2000 or clock_period_ns % 10:
+        raise ValueError("clock_period_ns must be a multiple of 10 between 200 and 2000")
+    data, ids = layout(inputs, clocks, net, ffs, outputs, seqs, clock_period_ns, libs)
+    save_new(p, data)
+    return summary(p, ids)
 
 
 @mcp.tool(title="Edit circuit", annotations=WRITES_NEW_FILE)
@@ -425,14 +339,14 @@ def edit_circuit(path: str, new_path: str, set_gates: list[dict] = [], remove_ga
     c, p = Circuit(path), new_file(new_path)
     if c.stamped:
         raise ValueError("This file has DEEDS authorship stamps, so its parts can't be changed here. Edit it in DEEDS, or use rename_labels.")
-    if c.unsupported or c.warnings or c.ffs or c.clocks:
+    if c.unsupported or c.warnings or c.ffs or c.clocks or c.libs:
         raise ValueError("This circuit contains parts that can't be rewritten; see check_circuit.")
 
     def src(net):
-        d = c.drivers.get(net, [])
+        d = c.sources(net)
         if len(d) != 1:
             raise ValueError("Circuit has an unconnected or shorted pin; see check_circuit.")
-        return d[0].name
+        return FIXED[d[0].kind[10:]] if d[0] in c.levels else d[0].name
 
     inputs = [i.name for i in c.inputs]
     gates = {g.name: (g.kind, [src(n) for n in c.gate_nets(g)]) for g in c.gates}
@@ -446,8 +360,13 @@ def edit_circuit(path: str, new_path: str, set_gates: list[dict] = [], remove_ga
     for g in set_gates:
         gates[g["name"]] = (str(g["type"]).upper(), list(g["inputs"]))
     outputs.update(set_outputs)
-    save_new(p, layout(inputs, gates, outputs))
-    return summary(p)
+    taken = {*inputs, *gates}
+    source = lambda s: s if s in taken else FIXED.get(s.upper(), s)
+    gates = {name: (kind, [source(s) for s in srcs]) for name, (kind, srcs) in gates.items()}
+    outputs = {o: source(s) for o, s in outputs.items()}
+    data, ids = layout(inputs, [], gates, {}, outputs)
+    save_new(p, data)
+    return summary(p, ids)
 
 
 @mcp.tool(title="Rename labels", annotations=WRITES_NEW_FILE)
@@ -469,4 +388,4 @@ def rename_labels(path: str, new_path: str, changes: dict[str, str]) -> dict:
         d = d[:q] + struct.pack("<I", len(b)) + b + d[q + len(want):]
     save_new(p, d)
     after = Circuit(str(p))
-    return {"created": str(p), "inputs": [i.name for i in after.inputs], "outputs": [o.name for o in after.outputs], "warnings": after.warnings}
+    return {"created": str(p), "inputs": [i.name for i in after.inputs], "outputs": [o.name for o in after.outputs], "warnings": after.warnings, **file_checks(p)}

@@ -6,6 +6,7 @@ import re
 
 from .app import READS, mcp
 from .common import table_for
+from .library import verilog
 from .pbs import Circuit, MAX_INPUTS
 
 
@@ -68,6 +69,8 @@ def export_verilog(path: str) -> str:
     c = Circuit(path)
     if c.unsupported:
         raise ValueError("Cannot export: unsupported components present.")
+    if any(u not in c.comb_libs for u in c.libs):
+        raise ValueError("Cannot export: counters, registers and latches (library parts) are not supported by the Verilog export yet.")
     if c.ffs or c.clocks:
         raise ValueError("Cannot export: flip-flops and clocks are not supported by the Verilog export yet.")
     ident = {}
@@ -81,16 +84,35 @@ def export_verilog(path: str) -> str:
             ident[p.id] = base
 
     def sig(net):
-        drv = c.drivers.get(net, [])
+        drv = c.sources(net)
         if len(drv) > 1:
             raise ValueError("Cannot export: outputs are shorted together.")
+        if net in lib_wires:
+            return lib_wires[net]
         return ident[drv[0].id] if drv else "1'bx"
+
+    lib_wires, lib_lines = {}, []
+    for u in c.comb_libs:
+        for nm, n in c.lib_pins[u.id]["out"].items():
+            if n is not None:
+                wire = f"{u.name}_{nm}".replace("'", "_n")
+                while wire in used:
+                    wire += "_"
+                used.add(wire)
+                lib_wires[n] = wire
+    for u in c.comb_libs:
+        pin = {k: sig(n) for k, n in c.lib_pins[u.id]["in"].items()}
+        for nm, n in c.lib_pins[u.id]["out"].items():
+            if n is None:
+                continue
+            lib_lines += [f"  wire {lib_wires[n]};", f"  assign {lib_wires[n]} = {verilog(u.kind, pin, nm)};"]
 
     mod = re.sub(r"\W", "_", c.path.stem, flags=re.ASCII)
     mod = mod if re.match(r"[A-Za-z_]", mod) else "_" + mod
     ports = [f"input {ident[i.id]}" for i in c.inputs] + [f"output {ident[o.id]}" for o in c.outputs]
     lines = [f"module {mod}(", "  " + ",\n  ".join(ports), ");"]
     lines += [f"  wire {ident[g.id]};" for g in c.gates]
+    lines += lib_lines
     lines += [f"  {g.kind.lower()} u_{ident[g.id]}({', '.join([ident[g.id]] + [sig(n) for n in c.gate_nets(g)])});" for g in c.gates]
     lines += [f"  assign {ident[o.id]} = {sig(c.out_net(o))};" for o in c.outputs]
     return "\n".join(lines + ["endmodule", ""])

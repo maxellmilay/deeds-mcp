@@ -25,7 +25,8 @@ Each part is a record starting `ff 0f`, then:
 | +45 (2 × u32) | x, y (a wire stores x1, y1, x2, y2; a junction stores a constant 7 then x, y) |
 | then | label (length-prefixed), then the pin links, ending with `0xFFFFFFFF` |
 
-A pin link maps a pin number to `(far pin, flag, far part code, far part id)`. A wire joins two pins; three
+A pin link maps a pin number to `(far pin, flag, far part code, far part id)`. The flag is 4 if the far pin is an input of a
+part and 0 if it is an output or the end of a wire; DEEDS refuses to simulate a circuit in which an input is marked 0. A wire joins two pins; three
 connections at one point use a junction part.
 
 ## Part codes
@@ -35,24 +36,23 @@ connections at one point use a junction part.
 | 0x0380 / 0x0390 | wire / junction |
 | 0x03B0 / 0x03A0 / 0x03E0 | input switch / clock / output |
 | 0x0A00 | text note; 0x09F0 is an annotation box that only holds a name |
-| 0x1010 | NOT |
-| 0x1100, 0x1200, 0x1300, 0x1400, 0x1500, 0x1600 | AND, NAND, OR, NOR, XOR, XNOR (+0x10 per input beyond 1) |
+| 0x1000 / 0x1010 | buffer / NOT |
+| 0x1100, 0x1200, 0x1300, 0x1400, 0x1500, 0x7800 | AND, NAND, OR, NOR, XOR, XNOR (+0x10 per input: 0x1120 has 2; DEEDS has 2, 3, 4, 5, 6 and 8). 0x16n0 is not XNOR: DEEDS refuses to load it |
+| 0x03C0 / 0x03D0 | High Level / Low Level |
 | 0x2100 / 0x2110 | D flip-flop, positive / negative edge |
 | 0x2150 / 0x2160 | JK flip-flop, positive / negative edge |
-| 0x4220 / 0x4230 | decoder 2-4 / 3-8 |
-| 0x4010 / 0x4020 | multiplexer 2-1 / 4-1 |
-| 0x2600 | UCnt4 up counter |
-| 0x2710 / 0x2720 | universal counter Cnt4 / Cnt8 |
-| 0x3310 / 0x3320 | universal register Univ4 / Univ8 |
+
+The library parts are in `src/deeds_mcp/library.py`, with their pins. `src/deeds_mcp/catalog.py` lists the code and name of
+the components in the menus of DEEDS. The type number in the report of `DeedsDCS.exe -r` is the part code without its last digit.
 
 ## Pin positions
 
 Relative to the part's (x, y); the screen scale is 5 pixels per grid unit.
 
-- Gate inputs at (x−2, y+dy); gate output at (x+14, y−4) (NOT: x+10).
+- Gate inputs at (x−2, y+dy); gate output at (x+14, y−4) (NOT and buffer: x+10). `GATE_PINS` in `writer.py` has the rows.
 - Switch and clock outputs at (x+14, y−4); an output's pin end at (X−6, Y−4).
 - Flip-flop pins: CLK (−2, −6), D or J (−2, −10), K (−2, −2), PR (+6, −14), CLR (+6, +2), Q (+14, −10), Q̄ (+14, −2).
-- Library part pin maps are in `src/deeds_mcp/pbs.py` (`_mk_lib`).
+- Library part pin maps are in `src/deeds_mcp/library.py` (`_parts`).
 
 ## Test sequences and clocks
 

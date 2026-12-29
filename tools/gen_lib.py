@@ -16,7 +16,7 @@ def build_lib_probe(code, plan, period_ns=200):
     def add(c, xy, orient, lab="", **kw):
         parts.append({"code": c, "xy": xy, "orient": orient, "label": lab, "links": {}, **kw}); return parts[-1]
     def flag(q, pin):
-        return 4 if q["code"] == m.OUTPUT or (q["code"] >= 0x1000 and pin) else 0
+        return 4 if q["code"] == m.OUTPUT or q["code"] in m.LIB and m.LIB[q["code"]][4][pin][3] == "in" else 0
     def join(a, pa, b, pb):
         a["links"][pa], b["links"][pb] = (pb, flag(b, pb), b), (pa, flag(a, pa), a)
     ntop = sum(1 for _, _, dx, dy in ins if dy < -h)

@@ -7,7 +7,7 @@ import struct
 
 from .app import READS, WRITES_NEW_FILE, mcp
 from .common import hatch_rows, new_png, table_for
-from .pbs import Circuit, FF_PINS, lib_def, show
+from .pbs import OLD_XNOR, Circuit, FF_PINS, lib_def, show
 from .sim import ff_async, ff_next, run_circuit
 
 
@@ -48,8 +48,9 @@ def read_circuit(path: str) -> dict:
         "library_parts": [{"name": u.name, "type": lib_def(u)[1], "at": [u.x, u.y],
                            "pins": {nm: (src(c.net(u, pn)) if pn in u.links else "unconnected") for pn, (nm, _x, _y, _d) in lib_def(u)[4].items()}}
                           for u in c.libs],
+        "displays": [{"type": p.title, "at": [p.x, p.y], "pins": {n: src(c.net(p, n)) for n in sorted(p.links)}} for p in c.displays],
         "notes": [{"text": t.label.strip(), "at": [t.x, t.y]} for t in c.of("TEXT")],
-        "unsupported": sorted({p.kind for p in c.unsupported}),
+        "unsupported": sorted({p.title for p in c.unsupported}),
         "warnings": c.warnings,
     }
 
@@ -66,6 +67,9 @@ def check_circuit(path: str) -> dict:
             issues.append(f"{where}: {bad} input(s) not driven")
         if 0 not in g.links:
             issues.append(f"{where}: output not connected")
+        if g.code & 0xFF00 == OLD_XNOR:
+            issues.append(f"{where}: DEEDS cannot load this file, because versions before 0.4.0 wrote XNOR gates with a wrong part code; "
+                          "make a copy with edit_circuit, which corrects them, or create the circuit again")
     for o in c.outputs:
         if not c.unsupported and not (c.drivers.get(c.out_net(o)) or c.out_net(o) in c.ff_out_nets):
             issues.append(f"Output {o.name}: not driven")
@@ -78,7 +82,12 @@ def check_circuit(path: str) -> dict:
                 issues.append(f"{f.kind} {f.name} at ({f.x},{f.y}): {k.upper()} input not driven")
         for k in ("pr", "clr"):
             if c.ff_net(f, k) is None:
-                notes.append(f"{f.name}: {k.upper()} is unconnected; the simulator treats it as inactive (1).")
+                issues.append(f"{f.kind} {f.name} at ({f.x},{f.y}): {k.upper()} is unconnected, which DEEDS reads as unknown, so Q becomes unknown; connect it to a 1")
+    for u in c.libs:
+        driven = lambda n: n is not None and (c.drivers.get(n) or n in c.ff_out_nets)
+        for nm in [nm for nm, _, _, d in lib_def(u)[4].values() if d == "in" and not driven(c.lib_net(u, nm))]:
+            text = f"{lib_def(u)[1]} {u.name} at ({u.x},{u.y}): {nm} is not connected, which is read as unknown"
+            (issues if nm in ("Ck", "CL'", "PR'") and not c.unsupported else notes).append(text)
     for i in c.inputs + c.clocks:
         if not i.links:
             issues.append(f"{'Clock' if i.kind == 'CLOCK' else 'Input'} {i.name}: not connected")
@@ -87,7 +96,7 @@ def check_circuit(path: str) -> dict:
             issues.append("Outputs shorted together: " + ", ".join(p.name for p in drv))
     loose = [f"({w.x},{w.y})" for w in c.of("WIRE") if len(w.links) < 2]
     for u in c.unsupported:
-        issues.append(f"Unsupported component code 0x{u.code:04X} at ({u.x},{u.y})")
+        issues.append(f"Unsupported component: {u.title} (code 0x{u.code:04X}) at ({u.x},{u.y})")
     return {"ok": not issues and not c.warnings, "issues": issues, "harmless_loose_wire_ends": loose, "warnings": c.warnings, "notes": notes}
 
 
@@ -122,13 +131,12 @@ def simulate(path: str, steps: list[dict[str, int]], initial: dict[str, int] = {
     (unknown) until first set, so gate-level latches work. Zero-delay: no timing or glitches.
 
     Circuits with clocks and flip-flops are supported (D and JK, positive or negative edge, with PR/CLR
-    active low), and so are DEEDS library parts: decoders 2-4/3-8, multiplexers 2-1/4-1, universal counters
-    Cnt4/Cnt8, the UCnt4 up counter and Univ4/Univ8 registers (behaviour measured in DEEDS; see LIB_BEHAVIOUR). Set a clock by its name, 0 then 1, to make an edge. `initial` sets flip-flop outputs
+    active low), and so are the DEEDS library parts that create_circuit offers. Set a clock by its name, 0 then 1, to make an edge. `initial` sets flip-flop outputs
     before the first step, e.g. {"ff1": 1}; otherwise they start unknown (X) until set.
     """
     c = Circuit(path)
     if c.unsupported:
-        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.kind for p in c.unsupported})))
+        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.title for p in c.unsupported})))
     if c.ffs or c.clocks or c.libs:
         return [{"applied": e["applied"], "inputs": {k: show(v) for k, v in e["inputs"].items()},
                  "outputs": {k: show(v) for k, v in e["outputs"].items()},
@@ -156,7 +164,7 @@ def timing_diagram(path: str, steps: list[dict[str, int]], out_png: str, initial
     """
     c = Circuit(path)
     if c.unsupported:
-        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.kind for p in c.unsupported})))
+        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.title for p in c.unsupported})))
     out = new_png(out_png)
     log = run_circuit(c, steps, initial)
     rows = [(n, [e["inputs"][n] for e in log]) for n in (i.name for i in c.inputs + c.clocks)]
@@ -238,7 +246,7 @@ def run_test_sequence(path: str, out_png: str, end_ns: float = 0, clock_period_n
     """
     c = Circuit(path)
     if c.unsupported:
-        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.kind for p in c.unsupported})))
+        raise ValueError("Circuit has unsupported components: " + ", ".join(sorted({p.title for p in c.unsupported})))
     out = new_png(out_png)
     if not clock_period_ns:
         clock_period_ns = next((k.period_ns for k in c.clocks if k.period_ns), 200)

@@ -6,57 +6,20 @@ from pathlib import Path
 import re
 import struct
 
+from .catalog import DISPLAYS, NAMES
+from .library import LIB, is_comb, lib_comb
 
 
 WIRE, JUNCTION, INPUT, OUTPUT, TEXT, NOT = 0x0380, 0x0390, 0x03B0, 0x03E0, 0x0A00, 0x1010
+BUF = 0x1000
 CLOCK = 0x03A0
 # Flip-flop part codes, read from a DEEDS sample file: (kind, active clock edge).
 FFS = {0x2100: ("D", "PET"), 0x2110: ("D", "NET"), 0x2150: ("JK", "PET"), 0x2160: ("JK", "NET")}
 FF_PINS = {"D": {"clk": 1, "d": 2, "pr": 4, "clr": 5, "q": 6, "qb": 7},
            "JK": {"clk": 1, "j": 2, "k": 3, "pr": 4, "clr": 5, "q": 6, "qb": 7}}
-# Library parts decoded from wired DEEDS probe files. code -> (kind, label, width, height, pins).
-# pins: pin number (as stored in wire links) -> (name, dx, dy, direction); dx, dy are the pin end relative to the part (x, y).
-def _mk_lib():
-    L = {}
-
-    def pins(spec):
-        return {n: (nm, dx, dy, d) for n, nm, dx, dy, d in spec}
-
-    L[0x4220] = ("DECODER_2_4", "Dec 2-4", 12, 16, pins([(1, "A0", -2, -12, "in"), (2, "A1", -2, -10, "in"), (3, "EN", 6, 2, "in"),
-                 (4, "Y0", 14, -14, "out"), (5, "Y1", 14, -12, "out"), (6, "Y2", 14, -10, "out"), (7, "Y3", 14, -8, "out")]))
-    L[0x4230] = ("DECODER_3_8", "Dec 3-8", 12, 24, pins([(1, "A0", -2, -16, "in"), (2, "A1", -2, -14, "in"), (3, "A2", -2, -12, "in"), (4, "EN", 6, 2, "in")]
-                 + [(5 + i, f"Y{i}", 14, -22 + 2 * i, "out") for i in range(8)]))
-    L[0x4010] = ("MUX_2_1", "Mux 2-1", 12, 14, pins([(0, "Q", 14, -10, "out"), (1, "I0", -2, -12, "in"), (2, "I1", -2, -8, "in"), (3, "S0", 6, 2, "in")]))
-    L[0x4020] = ("MUX_4_1", "Mux 4-1", 12, 16, pins([(0, "Q", 14, -10, "out")] + [(1 + i, f"I{i}", -2, -14 + 2 * i, "in") for i in range(4)]
-                 + [(5, "S1", 4, 2, "in"), (6, "S0", 8, 2, "in")]))
-    L[0x2600] = ("COUNTER_UCNT4", "UCnt4", 24, 12, pins([(0, "Ck", -2, -4, "in"), (1, "CL'", 8, 2, "in"), (2, "Q3", 14, 2, "out"), (3, "Q2", 16, 2, "out"),
-                 (4, "Q1", 18, 2, "out"), (5, "Q0", 20, 2, "out"), (6, "TC", 26, -6, "out")]))
-    for code, n, w in ((0x2710, 4, 24), (0x2720, 8, 32)):
-        sp = [(1, "U/D'", 6, -16, "in"), (2, "Ck", -2, -4, "in"), (3, "LD", 10, -16, "in"), (4, "CL'", 8, 2, "in"), (5, "En", -2, -8, "in"), (6, "Et", -2, -10, "in")]
-        sp += [(7 + i, f"P{n - 1 - i}", 14 + 2 * i, -16, "in") for i in range(n)]
-        sp += [(7 + n, "TC", w + 2, -6, "out")]
-        sp += [(8 + n + i, f"Q{n - 1 - i}", 14 + 2 * i, 2, "out") for i in range(n)]
-        L[code] = (f"COUNTER_CNT{n}", f"Cnt{n}", w, 16, pins(sp))
-    L[0x3310] = ("REGISTER_UNIV4", "Univ4", 20, 16, pins([(1, "Ck", -2, -6, "in"), (2, "CL'", 6, 2, "in"), (3, "InR", -2, -8, "in"), (4, "S1", 4, -16, "in"),
-                 (5, "S0", 6, -16, "in")] + [(6 + i, f"P{3 - i}", 10 + 2 * i, -16, "in") for i in range(4)] + [(10, "InL", 22, -8, "in")]
-                 + [(11 + i, f"Q{3 - i}", 10 + 2 * i, 2, "out") for i in range(4)]))
-    L[0x3320] = ("REGISTER_UNIV8", "Univ8", 28, 16, pins([(1, "Ck", -2, -6, "in"), (2, "CL'", 6, 2, "in"), (3, "InR", -2, -8, "in"), (4, "S1", 4, -16, "in"),
-                 (5, "S0", 6, -16, "in")] + [(6 + i, f"P{7 - i}", 10 + 2 * i, -16, "in") for i in range(8)] + [(14, "InL", 30, -8, "in")]
-                 + [(15 + i, f"Q{7 - i}", 10 + 2 * i, 2, "out") for i in range(8)]))
-    return L
-
-
-LIB = _mk_lib()
-
-# Behaviour measured by running generated probe circuits in DEEDS (timing diagrams), 2026-12.
-LIB_BEHAVIOUR = {
-    "DECODER": "Outputs active high. EN active high (EN=0 -> all Y=0). Y[i]=1 when address (A0 = LSB) equals i.",
-    "MUX_4_1": "Q = I[2*S1 + S0]; of the two select pins the left one is S1 (MSB).",
-    "COUNTER_CNT": "Rising-edge. Counts only when En=1 and Et=1. CL' active low, asynchronous. U/D'=1 counts up, 0 down. LD=1 loads P on the clock edge "
-                   "(synchronous). TC=1 at 1111 counting up and 0000 counting down (checked up; down inferred from one pulse).",
-    "REGISTER_UNIV": "Rising-edge. S1S0: 00 hold, 01 shift right (Q3<-InR, Q[i]<-Q[i+1]... toward Q0), 10 shift left (Q0<-InL), 11 parallel load of P.",
-}
-GATES = {0x1100: "AND", 0x1200: "NAND", 0x1300: "OR", 0x1400: "NOR", 0x1500: "XOR", 0x1600: "XNOR"}
+OLD_XNOR = 0x1600  # written for XNOR up to version 0.3.2, but DEEDS does not know it
+GATES = {0x1100: "AND", 0x1200: "NAND", 0x1300: "OR", 0x1400: "NOR", 0x1500: "XOR", OLD_XNOR: "XNOR", 0x7800: "XNOR"}
+GATE_KINDS = ("NOT", "BUF", *dict.fromkeys(GATES.values()))
 END = 0xFFFFFFFF
 MAX_INPUTS = 12
 
@@ -66,8 +29,8 @@ def kind_of(code: int) -> tuple[str, int]:
     fixed = {WIRE: "WIRE", JUNCTION: "JUNCTION", INPUT: "INPUT", OUTPUT: "OUTPUT", TEXT: "TEXT"}
     if code in fixed:
         return fixed[code], 0
-    if code == NOT:
-        return "NOT", 1
+    if code in (NOT, BUF):
+        return "NOT" if code == NOT else "BUF", 1
     if code == CLOCK:
         return "CLOCK", 0
     if code in FFS:
@@ -79,6 +42,8 @@ def kind_of(code: int) -> tuple[str, int]:
     fan = (code >> 4) & 0xF
     if code & 0xFF00 in GATES and code & 0xF == 0 and fan in (2, 3, 4, 5, 6, 8):
         return GATES[code & 0xFF00], fan
+    if code in DISPLAYS:
+        return f"DISPLAY_{code:04X}", 0
     return f"UNSUPPORTED_{code:04X}", 0
 
 
@@ -99,6 +64,11 @@ class Part:
     @property
     def fan_in(self) -> int:
         return kind_of(self.code)[1]
+
+    @property
+    def title(self) -> str:
+        """The name DEEDS gives this kind of part."""
+        return NAMES.get(self.code, f"unknown part 0x{self.code:04X}")
 
     @property
     def ff(self):
@@ -236,12 +206,13 @@ class Circuit:
         for p in ios:
             unique = p.label and counts[p.label] == 1
             p.name = p.label if unique else f"{p.label or p.kind}@{p.id:X}"
-        for i, p in enumerate((q for q in self.of(*GATES.values(), "NOT")), 1):
+        for i, p in enumerate(self.of(*GATE_KINDS), 1):
             p.name = f"g{i}"
 
         self.inputs, self.outputs = self.of("INPUT"), self.of("OUTPUT")
-        self.gates = self.of(*GATES.values(), "NOT")
+        self.gates = self.of(*GATE_KINDS)
         self.unsupported = [p for p in self.parts.values() if p.kind.startswith("UNSUPPORTED")]
+        self.displays = [p for p in self.parts.values() if p.kind.startswith("DISPLAY")]
         self.clocks = self.of("CLOCK")
         self.ffs = self.of("D_PET", "D_NET", "JK_PET", "JK_NET")
         self.ff_out_names: dict = {}
@@ -251,7 +222,13 @@ class Circuit:
                 n = self.ff_net(f, key)
                 if n is not None:
                     self.ff_out_names[n] = f"{f.name}.{label}"
-        self.libs = [p for p in self.parts.values() if p.kind.startswith("LIB_")]
+        self.levels = self.of("LIB_LEVEL_HIGH", "LIB_LEVEL_LOW")  # fixed 1 or 0
+        for level, name in (("LIB_LEVEL_HIGH", "HIGH"), ("LIB_LEVEL_LOW", "LOW")):
+            for i, u in enumerate((p for p in self.levels if p.kind == level), 1):
+                u.name = name if i == 1 else f"{name}{i}"
+                if 0 in u.links:
+                    self.ff_out_names[self.net(u, 0)] = u.name
+        self.libs = [p for p in self.parts.values() if p.kind.startswith("LIB_") and p not in self.levels]
         self.libs.sort(key=lambda p: (p.y, p.x))
         for i, u in enumerate(self.libs, 1):
             u.name = f"u{i}"
@@ -259,6 +236,11 @@ class Circuit:
                 if d == "out" and pn in u.links:
                     self.ff_out_names[self.net(u, pn)] = f"{u.name}.{nm}"
         self.ff_out_nets = set(self.ff_out_names)
+        # Decoders, multiplexers, adders and the like hold no state, so they are evaluated along with the gates.
+        self.comb_libs = [u for u in self.levels + self.libs if is_comb(u.kind)]
+        self.lib_pins = {u.id: {d: {nm: self.net(u, pn) if pn in u.links else None for pn, (nm, _x, _y, way) in lib_def(u)[4].items() if way == d}
+                                for d in ("in", "out")} for u in self.comb_libs}
+        self.lib_drivers = {n: u for u in self.comb_libs for n in self.lib_pins[u.id]["out"].values() if n is not None}
         self.drivers: dict = {}
         for p in self.inputs + self.clocks + self.gates:
             if 0 in p.links:
@@ -280,13 +262,21 @@ class Circuit:
         nets = [self.net(g, pin) for pin in sorted(g.links) if pin != 0]
         return nets + [None] * (g.fan_in - len(nets))
 
+    def input_nets(self, p: Part) -> list:
+        """Nets a gate or a library part without memory reads."""
+        return list(self.lib_pins[p.id]["in"].values()) if p.id in self.lib_pins else self.gate_nets(p)
+
+    def sources(self, net) -> list[Part]:
+        """The inputs, clocks, gates and library parts without memory driving a net."""
+        return self.drivers.get(net, []) + ([self.lib_drivers[net]] if net in self.lib_drivers else [])
+
     def out_net(self, o: Part):
         return self.net(o, next(iter(o.links))) if o.links else None
 
     def cone(self, o: Part) -> tuple[list[Part], list[Part], bool, bool]:
         """(inputs, gates in dependency order, has_feedback, touches unknown) for one output."""
         order, state, ins, fb = [], {}, [], False
-        unknown_nets = {self.net(u, pin) for u in self.unsupported for pin in u.links} | self.ff_out_nets
+        unknown_nets = {self.net(u, pin) for u in self.unsupported for pin in u.links} | (self.ff_out_nets - set(self.lib_drivers))
         unknown = False
         stack = [(self.out_net(o), None)]
         while stack:
@@ -297,7 +287,7 @@ class Circuit:
                 continue
             if net in unknown_nets:
                 unknown = True
-            for drv in self.drivers.get(net, []):
+            for drv in self.sources(net):
                 if state.get(drv.id) == 1:
                     fb = True
                 if drv.id in state:
@@ -308,7 +298,7 @@ class Circuit:
                     continue
                 state[drv.id] = 1
                 stack.append((None, drv))
-                stack.extend((n, None) for n in self.gate_nets(drv))
+                stack.extend((n, None) for n in self.input_nets(drv))
         # A gate seen in-progress may just be shared fan-out, so confirm feedback by position.
         if fb:
             fb = self._cyclic(order)
@@ -318,7 +308,7 @@ class Circuit:
         left, done = list(gates), set()
         ids = {g.id for g in gates}
         while left:
-            ready = [g for g in left if all(dr.id in done or dr.id not in ids for n in self.gate_nets(g) for dr in self.drivers.get(n, []))]
+            ready = [g for g in left if all(dr.id in done or dr.id not in ids for n in self.input_nets(g) for dr in self.sources(n))]
             if not ready:
                 return True
             done |= {g.id for g in ready}
@@ -331,7 +321,7 @@ class Circuit:
         for i in self.inputs + self.clocks:
             if 0 in i.links:
                 nets[self.net(i, 0)] = values.get(i.id)
-        for _ in range(4 * len(self.gates) + 4):
+        for _ in range(4 * (len(self.gates) + len(self.comb_libs)) + 4):
             changed = False
             for g in self.gates:
                 if 0 not in g.links:
@@ -343,6 +333,13 @@ class Circuit:
                 if nets.get(n) != v:
                     nets[n] = v
                     changed = True
+            for u in self.comb_libs:
+                pins = self.lib_pins[u.id]
+                for nm, v in lib_comb(u.kind, {k: nets.get(n) for k, n in pins["in"].items()}).items():
+                    n = pins["out"][nm]
+                    if n is not None and nets.get(n) != v:
+                        nets[n] = v
+                        changed = True
             if not changed:
                 return nets
         raise ValueError("Circuit does not settle (it oscillates for these inputs).")
@@ -356,6 +353,8 @@ class Circuit:
 
 
 def evaluate(kind: str, v: list) -> int | None:
+    if kind == "BUF":
+        return v[0]
     if kind == "NOT":
         return None if v[0] is None else 1 - v[0]
     if kind in ("AND", "NAND"):
@@ -372,4 +371,4 @@ def show(v) -> str:
 
 
 def lib_def(u: Part):
-    return next(v for v in LIB.values() if "LIB_" + v[0] == u.kind)
+    return LIB[u.code]

@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import pytest
 
-from deeds_mcp import analysis, compare_export
+from deeds_mcp import analysis, compare_export, writer
+from deeds_mcp.pbs import Circuit
 
 from conftest import bits, run
 from helpers_circuits import BCD_SEGMENTS, adder_subtractor, bcd_to_7seg
@@ -84,3 +87,18 @@ def test_verilog_export(make):
     path = make("v", ["A", "B"], [{"name": "g", "type": "NAND", "inputs": ["A", "B"]}], {"Y": "g"})
     text = compare_export.export_verilog(path)
     assert "module" in text and "endmodule" in text
+
+
+def test_xnor_has_the_code_of_deeds_and_old_files_can_be_repaired(make, tmp_path):
+    """DEEDS refuses files with part code 0x16n0, which versions before 0.4.0 wrote for XNOR."""
+    path = make("xn", ["A", "B", "C"], [{"name": "g", "type": "XNOR", "inputs": ["A", "B", "C"]}], {"Y": "g"})
+    assert [(g.kind, g.code) for g in Circuit(path).gates] == [("XNOR", 0x7830)]
+    good = make("x", ["A", "B"], [{"name": "g", "type": "XOR", "inputs": ["A", "B"]}], {"Y": "g"})
+    old = tmp_path / "old.pbs"
+    old.write_bytes(Path(good).read_bytes().replace(b"\x20\x15", b"\x20\x16"))
+    assert [g.kind for g in Circuit(str(old)).gates] == ["XNOR"]
+    assert "DEEDS cannot load" in analysis.check_circuit(str(old))["issues"][0]
+    fixed = tmp_path / "fixed.pbs"
+    writer.edit_circuit(str(old), str(fixed))
+    assert analysis.check_circuit(str(fixed))["ok"]
+    assert analysis.truth_table(str(fixed))[0]["minterms"] == [0, 3]
