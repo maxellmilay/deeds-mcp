@@ -19,7 +19,10 @@ mcp = FastMCP(
     instructions=(
         "Reads, checks, simulates, draws and creates DEEDS (Deeds-DcS) .pbs digital circuit files. Use read_circuit first "
         "to get the input, output and gate names the other tools expect. Tools that write files always need a new path; "
-        "they never overwrite. Only open_in_deeds and deeds_report need DEEDS installed (Windows)."
+        "they never overwrite. Before giving the user a file you wrote, look at the result: opens_in_deeds must not be false and wiring_problems "
+        "should be empty or intended; then check the behaviour with truth_table, simulate or compare_circuits. If "
+        "opens_in_deeds says 'not checked', tell the user so. Only open_in_deeds, deeds_report and that check need DEEDS "
+        "installed (Windows)."
     ),
     website_url="https://github.com/maxellmilay/deeds-mcp",
     icons=[Icon(src=ICON, mimeType="image/png", sizes=["128x128"])],

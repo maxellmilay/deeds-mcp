@@ -1,12 +1,14 @@
 """Shared helpers. Tests build their circuits with the tools themselves, so no DEEDS install or course files are needed."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+os.environ["DEEDS_CHECK"] = "0"  # the tests create many circuits and must not start DEEDS for each
 sys.path.insert(0, str(ROOT / "tools"))  # gen_lib: probe circuits for library parts
 
 from deeds_mcp import analysis, writer  # noqa: E402

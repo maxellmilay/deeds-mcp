@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 import struct
 
+from .analysis import check_circuit
 from .app import WRITES_NEW_FILE, mcp
+from .desktop import opens_in_deeds
 from .layout import Node, Pin, arrange
 from .pbs import CLOCK, Circuit, GATES, INPUT, JUNCTION, LIB, NOT, OUTPUT, WIRE
 
@@ -217,12 +219,21 @@ def page_fit(c: Circuit) -> dict:
     return out
 
 
+def file_checks(path: Path) -> dict:
+    """The checks every written file gets before it is handed over: does DEEDS load it, and is the wiring complete?"""
+    opens, issues = opens_in_deeds(str(path)), check_circuit(str(path))["issues"]
+    out = {"opens_in_deeds": opens, "wiring_problems": issues}
+    if opens is False:
+        out["do_not_use"] = "DEEDS could not load this file. Do not hand it over; report the problem instead."
+    return out
+
+
 def summary(path: Path, ids: dict[str, int]) -> dict:
     c = Circuit(str(path))
     if c.warnings:
         raise ValueError("Written file failed its read-back check: " + "; ".join(c.warnings))
     return {"created": str(path), "inputs": [i.name for i in c.inputs], "outputs": [o.name for o in c.outputs],
-            "gates": len(c.gates), "names_in_file": {name: c.parts[i].name for name, i in ids.items()}, "page": page_fit(c),
+            "gates": len(c.gates), "names_in_file": {name: c.parts[i].name for name, i in ids.items()}, "page": page_fit(c), **file_checks(path),
             "note": "Unstamped file in DEEDS format 1.036. DEEDS converts it when you save it."}
 
 
@@ -250,7 +261,8 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
     10 shift left, 11 load), InR, InL, P3..P0; outputs Q3..Q0. DEC2_4, DEC3_8: A1 A0 (A2..A0), EN; outputs Y0, Y1, ...
     MUX2_1: I0, I1, S0; MUX4_1: I0..I3, S1, S0; output Q. All clocks act on the rising edge.
     names_in_file maps your gate, flip-flop and part names to the names other tools use (g1, ff1, u1, ...).
-    Afterwards, verify the result with truth_table, simulate or timing_diagram.
+    The file is then loaded in DEEDS, out of sight, if DEEDS is installed (opens_in_deeds), and its wiring is checked
+    (wiring_problems). Before handing it over, also verify what it does with truth_table, simulate or timing_diagram.
     """
     p = new_file(path)
     inputs, sequences = list(inputs), dict(sequences)
@@ -374,4 +386,4 @@ def rename_labels(path: str, new_path: str, changes: dict[str, str]) -> dict:
         d = d[:q] + struct.pack("<I", len(b)) + b + d[q + len(want):]
     save_new(p, d)
     after = Circuit(str(p))
-    return {"created": str(p), "inputs": [i.name for i in after.inputs], "outputs": [o.name for o in after.outputs], "warnings": after.warnings}
+    return {"created": str(p), "inputs": [i.name for i in after.inputs], "outputs": [o.name for o in after.outputs], "warnings": after.warnings, **file_checks(p)}

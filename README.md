@@ -48,6 +48,11 @@ whose behaviour has not been measured in DEEDS (see below).
   (which read as unknown, `X`) other than a flip-flop's preset.
 - **Seen in DEEDS:** an unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released.
   `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XOR gate that has both inputs on one signal, and a NOT.
+- **Every file the server writes is checked first:** it is loaded in DEEDS, out of sight, if DEEDS is installed
+  (`opens_in_deeds`; takes about a second), and its wiring is checked (`wiring_problems`). Set the environment variable
+  `DEEDS_CHECK=0` to skip the DEEDS part.
+- **Run in DEEDS:** a 1011 detector from `synthesize_fsm`, stepped through 14 input bits; state and output matched the
+  table every time.
 - **Loaded in DEEDS:** every gate size, flip-flop and library part that `create_circuit` writes. The part code of DEEDS's own
   XNOR gate is not known, so an XNOR is written as an XOR and a NOT.
 - Simulation is zero-delay: no gate timing or glitches.
@@ -63,7 +68,8 @@ Required:
 - An **MCP client**: Claude Desktop, Claude Code, or another client that supports stdio servers
 
 Optional:
-- **Windows with DEEDS installed**, only for `open_in_deeds` and `deeds_report`. The default path is
+- **Windows with DEEDS installed**, for `open_in_deeds` and `deeds_report`, and to check every new file (see
+  [Verification](#verification-what-is-checked-and-what-is-assumed)). The default path is
   `C:\Program Files (x86)\DeedsSuite\DeedsDCS.exe`. If DEEDS is elsewhere, set the `DEEDS_EXE` environment variable.
 
 Install uv (Windows PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.

@@ -24,7 +24,7 @@
     "deeds_exe": {
       "type": "string",
       "title": "DEEDS program (optional)",
-      "description": "Full path to DeedsDCS.exe. Only open_in_deeds and deeds_report use it (Windows).",
+      "description": "Full path to DeedsDCS.exe. Used by open_in_deeds and deeds_report, and to check that DEEDS can open every new file (Windows).",
       "default": "C:\\Program Files (x86)\\DeedsSuite\\DeedsDCS.exe",
       "required": false
     }

@@ -16,12 +16,14 @@ Creating circuits:
   units to 350 x 148. Circuits that are too wide continue in a second row. Switches now always stand on the left.
 - `create_circuit`, `edit_circuit`, `minimize` and `synthesize_fsm` return `names_in_file`, which maps your names to the
   names the other tools use (`g1`, `ff1`, `u1`, ...).
+- Every new file is loaded in DEEDS, out of sight, if DEEDS is installed, and its wiring is checked. The results are in
+  `opens_in_deeds` and `wiring_problems`. `DEEDS_CHECK=0` turns the DEEDS part off.
 
 Analysis:
 - `truth_table`, `compare_circuits` and `export_verilog` work with decoders and multiplexers.
 
 Fixed:
-- `deeds_report` timed out, because DEEDS rejects the output path it was given.
+- `deeds_report` timed out, because DEEDS rejects the output path it was given. It also no longer shows a window.
 - `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
   reports that counters and registers are not supported.
 - DEEDS could not load circuits with an XNOR gate ("Error loading the circuit file"). XNOR is now written as an XOR and a
