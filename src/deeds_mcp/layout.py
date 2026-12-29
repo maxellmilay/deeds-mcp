@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import itertools
 
-from .pbs import JUNCTION, OUTPUT, WIRE
+from .pbs import JUNCTION, WIRE
 
 PAGE_W, PAGE_H = 400, 567  # DEEDS's default work area, A4 vertical, in grid units
 
@@ -211,7 +211,8 @@ class _Plan:
                 lane = next((i for i, y in enumerate(lanes) if y + 4 <= min(ys)), len(lanes))
                 lanes[lane:lane + 1] = [max(ys)]
                 track[net, c] = edge + 2 + self.pitch * lane
-            reach = [-p.dx for it in self.columns[min(c + 1, self.last)] if it.node for p in it.node.ins]  # pins left of the part
+            # pins left of the part; an adder's carry is an output on that side
+            reach = [max(-p.dx, 0) for it in self.columns[min(c + 1, self.last)] if it.node for p in it.node.ins + it.node.outs]
             x = edge + 2 + self.pitch * max(len(lanes) - 1, 0) + 2 + max(reach, default=2)
         wires: dict[str, list] = {net: [] for net in self.nets}
         for (net, c), ys in ends.items():
@@ -243,7 +244,7 @@ class _Plan:
 
 def _join(a: dict, pa: int, b: dict, pb: int) -> None:
     def flag(p, pin):
-        return 4 if p["code"] == OUTPUT or (p["code"] >= 0x1000 and pin) else 0
+        return 4 if pin in p.get("inputs", ()) else 0  # DEEDS marks input pins; without it, it takes a pin for an output
     a["links"][pa], b["links"][pb] = (pb, flag(b, pb), b), (pa, flag(a, pa), a)
 
 
@@ -288,7 +289,7 @@ def arrange(sources: list[Node], nodes: list[Node], sinks: list[Node]) -> tuple[
 
     made, ends = {}, {net: {} for net in wires}
     for node, x, y in placed:
-        made[node.name] = part = add(node.code, (x, y), 0, node.label, **node.extra)
+        made[node.name] = part = add(node.code, (x, y), 0, node.label, inputs={p.number for p in node.ins}, **node.extra)
         for p in node.ins + node.outs:
             if p.net in ends:
                 ends[p.net].setdefault((x + p.dx, y + p.dy), []).append((part, p.number))

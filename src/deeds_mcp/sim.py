@@ -1,7 +1,8 @@
 """Zero-delay logic simulation: gates, flip-flops, clocks and library parts."""
 from __future__ import annotations
 
-from .pbs import Circuit, Part, lib_def, num
+from .library import active_edge, is_comb, lib_seq, lib_start, lib_state_outputs
+from .pbs import Circuit, lib_def
 
 
 # ---------------------------------------------------------------- flip-flops and timing
@@ -34,68 +35,6 @@ def ff_async(pr, clr, active_low: bool = True):
     return False, None
 
 
-def _bits(n: int | None, width: int):
-    return [None] * width if n is None else [int(b) for b in format(n, f"0{width}b")]
-
-
-def lib_seq(kind: str, q, now: dict, pre: dict, edge: bool):
-    """Next state of a counter or register. q = state (int for counters, list of bits for registers, None unknown).
-    `now` are current pin values (asynchronous clear), `pre` the values just before the clock edge."""
-    if kind.startswith("LIB_COUNTER"):
-        width = 8 if kind.endswith("8") else 4
-        if now.get("CL'") == 0:
-            return 0
-        if now.get("CL'") is None:
-            return None
-        if not edge:
-            return q
-        if kind.endswith("UCNT4"):  # simple up counter: Ck, CL', Q3..Q0, TC (behaviour assumed, not yet measured)
-            return None if q is None else (q + 1) % 16
-        ld, en, et, ud = pre.get("LD"), pre.get("En"), pre.get("Et"), pre.get("U/D'")
-        if ld == 1:
-            return num([pre.get(f"P{i}") for i in range(width - 1, -1, -1)])
-        if ld is None:
-            return None
-        if en == 0 or et == 0:
-            return q
-        if en is None or et is None or ud is None or q is None:
-            return None
-        return (q + (1 if ud == 1 else -1)) % (1 << width)
-    if kind.startswith("LIB_REGISTER"):
-        width = 8 if kind.endswith("8") else 4
-        if now.get("CL'") == 0:
-            return [0] * width
-        if now.get("CL'") is None:
-            return [None] * width
-        if not edge:
-            return q
-        mode = num([pre.get("S1"), pre.get("S0")])
-        if mode is None:
-            return [None] * width
-        if mode == 0:
-            return q
-        if mode == 1:  # shift right: InR enters at the top bit
-            return [pre.get("InR")] + q[:-1]
-        if mode == 2:  # shift left: InL enters at Q0
-            return q[1:] + [pre.get("InL")]
-        return [pre.get(f"P{i}") for i in range(width - 1, -1, -1)]
-    raise KeyError(kind)
-
-
-def lib_state_outputs(u: Part, q, now: dict) -> dict:
-    kind = u.kind
-    if kind.startswith("LIB_COUNTER"):
-        width = 8 if kind.endswith("8") else 4
-        out = {f"Q{width - 1 - i}": b for i, b in enumerate(_bits(q, width))}
-        ud = 1 if kind.endswith("UCNT4") else now.get("U/D'")
-        top = (1 << width) - 1
-        last = None if q is None or ud is None else q == (top if ud == 1 else 0)
-        et = 1 if kind.endswith("UCNT4") else now.get("Et")  # measured: Et = 0 holds TC at 0, En and LD do not matter
-        out["TC"] = 0 if last is False or et == 0 else None if last is None else et
-        return out
-    return {f"Q{len(q) - 1 - i}": b for i, b in enumerate(q)}
-
-
 def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
     """Zero-delay simulation with flip-flops. Inputs and clocks keep their values between steps.
 
@@ -113,15 +52,14 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
     pool = c.inputs + c.clocks
     nets: dict = {}
     log = []
-    lstate: dict = {u.id: ([None] * (8 if u.kind.endswith("8") else 4) if u.kind.startswith("LIB_REGISTER") else None)
-                    for u in c.libs if u.kind.startswith(("LIB_COUNTER", "LIB_REGISTER"))}
+    lstate: dict = {u.id: lib_start(u.kind) for u in c.libs if not is_comb(u.kind)}
 
     def lib_pins(u, src):
         names = [nm for nm, _dx, _dy, d in lib_def(u)[4].values() if d == "in"]
         return {nm: (src.get(c.lib_net(u, nm)) if c.lib_net(u, nm) is not None else None) for nm in names}
 
     def publish_lib(u):
-        out = lib_state_outputs(u, lstate[u.id], lib_pins(u, nets))
+        out = lib_state_outputs(u.kind, lstate[u.id], lib_pins(u, nets))
         for nm, v in out.items():
             n = c.lib_net(u, nm)
             if n is not None:
@@ -171,14 +109,13 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
                     changed = True
             for u in c.libs:
                 if u.id in lstate:
-                    ck = c.lib_net(u, "Ck")
-                    edge = ck is not None and (ref.get(ck), nets.get(ck)) == (0, 1)
-                    new = lib_seq(u.kind, lstate[u.id], lib_pins(u, nets), lib_pins(u, ref), edge)
+                    now, before = lib_pins(u, nets), lib_pins(u, ref)
+                    new = lib_seq(u.kind, lstate[u.id], now, before, (before.get("Ck"), now.get("Ck")) == active_edge(u.kind))
                     if new != lstate[u.id]:
                         lstate[u.id] = new
                         changed = True
                     # TC also follows its input pins, without a clock edge
-                    out = lib_state_outputs(u, new, lib_pins(u, nets))
+                    out = lib_state_outputs(u.kind, new, lib_pins(u, nets))
                     changed |= any(nets.get(n) != v for nm, v in out.items() if (n := c.lib_net(u, nm)) is not None)
             if not changed:
                 break

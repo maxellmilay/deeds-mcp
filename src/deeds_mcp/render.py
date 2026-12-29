@@ -5,7 +5,8 @@ from pathlib import Path
 import math
 
 from .app import WRITES_NEW_FILE, mcp
-from .pbs import Circuit, GATES, LIB, Part
+from .library import LIB, side
+from .pbs import Circuit, GATE_KINDS, Part
 
 
 # ---------------------------------------------------------------- schematic drawing
@@ -20,13 +21,13 @@ def _gate_shapes(part: Part) -> list:
     x, y = part.x, part.y
     cy = y - 4
     kind, fan = part.kind, part.fan_in
-    h = {1: 4, 2: 5, 3: 6, 4: 6}.get(fan, 7)
+    h = {1: 4, 2: 5, 3: 6, 4: 6, 6: 8, 8: 10}.get(fan, 6)
     out: list = []
     base = kind.replace("N", "", 1) if kind in ("NAND", "NOR") else kind
-    if kind == "NOT":
-        out += [("poly", [(x, cy - h), (x, cy + h), (x + 8, cy)], True), ("circle", x + 9, cy, 1.0)]
+    if fan == 1:
+        out += [("poly", [(x, cy - h), (x, cy + h), (x + 8, cy)], True)] + [("circle", x + 9, cy, 1.0)] * (kind == "NOT")
         out.append(("line", x + 10, cy, x + 10, cy))
-        ends = x + 10
+        ends = x + (10 if kind == "NOT" else 8)
     else:
         bubble = kind in ("NAND", "NOR", "XNOR")
         w = 12
@@ -45,11 +46,12 @@ def _gate_shapes(part: Part) -> list:
         if bubble:
             out.append(("circle", x + w + 1, cy, 1.0))
         ends = x + w + (2 if bubble else 0)
-        for dy in {1: [-4], 2: [-6, -2], 3: [-6, -4, -2], 4: [-8, -6, -2, 0]}.get(fan, [])[:fan]:
+        for dy in {1: [-4], 2: [-6, -2], 3: [-6, -4, -2], 4: [-8, -6, -2, 0], 5: [-8, -6, -4, -2, 0], 6: [-10, -8, -6, -2, 0, 2],
+                   8: [-12, -10, -8, -6, -2, 0, 2, 4]}.get(fan, []):
             out.append(("line", x - 2, y + dy, x, y + dy))
-    if kind == "NOT":
+    if fan == 1:
         out.append(("line", x - 2, y - 4, x, y - 4))
-    out.append(("line", ends, cy, x + (10 if kind == "NOT" else 14), cy))
+    out.append(("line", ends, cy, x + (10 if fan == 1 else 14), cy))
     return out
 
 
@@ -62,7 +64,7 @@ def _part_shapes(part: Part) -> list:
         return [("line", x1, y1, x2, y2)]
     if kind == "JUNCTION" and part.geom:
         return [("dot", part.geom[0], part.geom[1], 0.9)]
-    if kind in ("NOT", *GATES.values()) and part.fan_in:
+    if kind in GATE_KINDS and part.fan_in:
         out = _gate_shapes(part)
         return out
     if kind == "INPUT" and getattr(part, "orient", 0) == 3:  # turned to face down, as this server's layout places switches
@@ -104,21 +106,27 @@ def _part_shapes(part: Part) -> list:
     elif kind == "ANNOTATION":
         out += [("rect", x, y - 3, 14, 3)]
     elif kind.startswith("LIB_"):
-        _, lab, w, h, pins = next(v for v in LIB.values() if "LIB_" + v[0] == kind)
-        out += [("rect", x, y - h + 2, w, h - 2), ("text", x + w / 2, y - h / 2 + 2, lab, "middle", 2.4)]
+        _, lab, w, h, pins = LIB[part.code]
+        where = {n: side(pin, w, h) for n, pin in pins.items()}
+        low = y - 2 if any(where[n] == "bottom" and pin[2] == 0 for n, pin in pins.items()) else y
         top = y - h + 2
-        for nm, dx, dy, _d in pins.values():
+        if kind.startswith("LIB_LEVEL"):
+            _, dx, dy, _ = pins[0]
+            box = (x, y - 4, 4, 4) if dx > 4 else (x + 2, y - 4, 4, 4)
+            return [("rect", *box), ("text", box[0] + 2, y - 1.2, lab[1], "middle", 2.4), ("line", x + 4, y - 2, x + dx, y + dy) if dx > 4 else ("line", x + 4, y - 4, x + dx, y + dy)]
+        out += [("rect", x, top, w, low - top), ("text", x + w / 2, (top + low) / 2 + 1, lab, "middle", 2.4)]
+        for n, (nm, dx, dy, _d) in pins.items():
             px, py = x + dx, y + dy
-            if dx < 0:
+            if where[n] == "left":
                 out += [("line", px, py, x, py), ("text", x + 1, py + 0.8, nm, "start", 1.8)]
-            elif dx > w:
+            elif where[n] == "right":
                 out += [("line", px, py, x + w, py), ("text", x + w - 1, py + 0.8, nm, "end", 1.8)]
-            elif dy > 0:
-                out += [("line", px, py, px, y), ("text", px, y - 1, nm, "middle", 1.8)]
+            elif where[n] == "bottom":
+                out += [("line", px, py, px, low), ("text", px, low - 1, nm, "middle", 1.8)]
             else:
                 out += [("line", px, py, px, top), ("text", px, top + 2.4, nm, "middle", 1.8)]
     else:
-        out += [("rect", x, y - 8, 14, 8), ("text", x + 7, y - 3, kind.replace("UNSUPPORTED_", "0x"), "middle", 2.4)]
+        out += [("rect", x, y - 8, 14, 8), ("text", x + 7, y - 3, part.title[:28], "middle", 2.0)]
     return out
 
 
@@ -183,7 +191,7 @@ def render_circuit(path: str, out_svg: str, out_png: str = "", scale: int = 6) -
     el.append("</svg>")
     sv.write_text("\n".join(el), encoding="utf-8")
     result = {"svg": str(sv), "size_units": [round(W), round(H)], "parts_drawn": len(c.parts),
-              "unsupported_drawn_as_boxes": sorted({p.kind for p in c.unsupported})}
+              "unsupported_drawn_as_boxes": sorted({p.title for p in c.unsupported + c.displays})}
     if png:
         from PIL import Image, ImageDraw, ImageFont
         k = scale * 2

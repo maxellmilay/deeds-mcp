@@ -21,10 +21,10 @@ def random_circuit(rnd, size):
     loops = rnd.choice([0, 0, 0.1])
     for k, (kind, name) in enumerate(kinds):
         near = nets[-12:] if rnd.random() < 0.7 else nets
-        pick = lambda: rnd.choice(later[k:]) if rnd.random() < loops else rnd.choice(near)
+        pick = lambda: rnd.choice(later[k:]) if rnd.random() < loops else rnd.choice(near) if rnd.random() < 0.95 else rnd.choice(["HIGH", "LOW"])
         if kind == "gate":
-            t = rnd.choice(["NOT", "AND", "NAND", "OR", "NOR", "XOR", "XNOR"])
-            gates.append({"name": name, "type": t, "inputs": [pick() for _ in range(1 if t == "NOT" else rnd.randint(2, 4))]})
+            t = rnd.choice(["NOT", "BUF", "AND", "NAND", "OR", "NOR", "XOR", "XNOR"])
+            gates.append({"name": name, "type": t, "inputs": [pick() for _ in range(1 if t in ("NOT", "BUF") else rnd.choice([2, 3, 4, 5, 6, 8]))]})
             nets = nets + [name]
         elif kind == "lib":
             parts.append({"name": name, "type": types[name], "pins": {nm: pick() for nm in pins(name, "in")}})
@@ -44,6 +44,7 @@ def connections(path, names):
     c = Circuit(path)
     back = {v: k for k, v in names.items()}
     source = {c.net(p, 0): back.get(p.name, p.name) for p in c.inputs + c.clocks + c.gates if 0 in p.links}
+    source |= {c.net(u, 0): u.name for u in c.levels}
     for f in c.ffs:
         source |= {c.ff_net(f, pin): f"{back[f.name]}.{o}" for pin, o in (("q", "Q"), ("qb", "QN")) if c.ff_net(f, pin) is not None}
     for u in c.libs:
@@ -67,17 +68,9 @@ def check(path, inputs, gates, outputs, **kw):
     want |= {u["name"]: u["pins"] for u in kw.get("parts", [])}
     want |= {f"output {o}": s for o, s in outputs.items()}
     got = connections(str(path), made["names_in_file"])
-    xnors = [g["name"] for g in gates if g["type"] == "XNOR"]
-    for name in [n for n in got if n in xnors or n.startswith("tie")]:  # an XNOR is written as an XOR and a NOT
-        kind, (xor,) = got[name]
-        assert kind == "NOT" and got[xor][0] == "XOR"
-        got[name] = "XNOR", got.pop(xor)[1]
-    for name in [n for n in got if n.startswith("tie")]:  # an omitted PR or CLR is held at 1 by XNOR(s, s)
-        kind, (a, b) = got.pop(name)
-        assert kind == "XNOR" and a == b and a in [*inputs, *kw["clocks"]]
     for f in kw.get("flipflops", []):
         for pin in {"PR", "CLR"} - set(f):
-            assert got[f["name"]].pop(pin).startswith("tie")
+            assert got[f["name"]].pop(pin) == "HIGH"
     assert got == want
     assert made["inputs"] == inputs and made["outputs"] == list(outputs)  # the order gives truth tables their meaning
     return made

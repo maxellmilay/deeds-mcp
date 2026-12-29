@@ -46,7 +46,8 @@ A PyPI version cannot be replaced, so never tag without the owner's approval.
 (`summary()["page"]`). In DEEDS-saved 1.043 files, dword index 3 is the page (0 = A4 vertical, 2 = A3 horizontal) and
 index 4 is the simulation speed. The user has to change the page in DEEDS (File > Work Area Setup) and Save As.
 
-**Imports.** `evaluate`, `show` and `lib_def` live in `pbs.py` to avoid circular imports.
+**Imports.** `evaluate`, `show` and `lib_def` live in `pbs.py` to avoid circular imports. `library.py` (pins, behaviour and
+Verilog of library parts) and `catalog.py` (names of all components) import nothing from the package.
 
 **Extension bundle.** It uses `server.type = "uv"`. The bundled `pyproject.toml` lists dependencies only, and the
 `server/main.py` shim adds `../src` to `sys.path`. The shim must not have a PEP 723 header, which would make `uv run`
@@ -58,8 +59,13 @@ before closing stdin, or it is flaky. `python -m deeds_mcp` subprocess tests nee
 **Unconnected flip-flop pins.** DEEDS reads an unconnected `PR` or `CLR` as unknown, and then `Q` too. Opening a circuit
 does not show this; only running the animation does.
 
-**New parts.** A part code that our own reader accepts can still be wrong: XNOR was, up to 0.3.2. Load a file with every new
-part in DEEDS (`-r`, below) before shipping it. To learn the code of DEEDS's XNOR, read a file saved in DEEDS that has one.
+**New parts.** A part code that our own reader accepts can still be wrong: XNOR was, up to 0.3.2. Learn codes and pins from DEEDS:
+place the part from its menu on the invisible desktop, draw a wire from each pin, save, and read the file (DEEDS does not save
+in Temp folders). Then add it to `library.py`; `test_live_library_part` compares it with DEEDS. In links, input pins must have
+flag 4, or DEEDS takes them for outputs.
+
+**Warnings in DEEDS.** An unknown signal at some parts opens a list of warnings that shrinks the drawing area. `animate.py`
+makes the window larger again.
 
 **DEEDS command line.** `DeedsDCS.exe -r <circuit>` writes `<circuit name>.txt` next to the circuit and exits. Adding an
 output path makes it stop at an "Invalid filename" message box. `DeedsDCS.exe <circuit>` opens the window, which can be
@@ -80,7 +86,7 @@ unless `proven_minimal` is false, which happens for some dense functions of 8 va
 
 ## Roadmap
 
-1. **Find two part codes or layouts** by reading files saved in DEEDS: its own XNOR gate, and why it refuses to simulate a
-   UCnt4 written by us in format 1.036 ("two or more outputs connected to the same netlist").
+1. Parts that are only recognised by name so far: bus versions (they need bus wires), 3-state buffers (they need a high-impedance
+   value), dip switches, push-buttons, memories.
 2. Ideas, not agreed: `edit_circuit` for circuits with flip-flops and library parts, Verilog for sequential circuits,
    splitting gates with more than 4 inputs in `create_circuit`, merging equivalent states, state diagrams.

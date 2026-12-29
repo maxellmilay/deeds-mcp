@@ -86,7 +86,15 @@ def run_hidden(command: str, seconds: float) -> bool:
 
 
 def batch_report(exe: str, target: str, seconds: float) -> str | None:
-    """DEEDS's report on a circuit, or None if DEEDS could not load it."""
+    """DEEDS's report on a circuit, or None if DEEDS could not load it (tried twice, as a busy computer can make it fail)."""
+    for _ in range(2):
+        text = _batch_report(exe, target, seconds)
+        if text is not None:
+            break
+    return text
+
+
+def _batch_report(exe: str, target: str, seconds: float) -> str | None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         # DEEDS writes <circuit name>.txt next to the circuit and rejects an output path, so give it a copy.
         copy = Path(shutil.copy(target, tmp))

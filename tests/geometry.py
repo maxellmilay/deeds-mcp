@@ -1,7 +1,7 @@
 """Checks on where things are drawn. The reader follows stored links, so it cannot see wires that touch on the page."""
 from __future__ import annotations
 
-from deeds_mcp.pbs import CLOCK, INPUT, JUNCTION, LIB, NOT, OUTPUT, WIRE, Circuit
+from deeds_mcp.pbs import CLOCK, INPUT, JUNCTION, BUF, LIB, NOT, OUTPUT, WIRE, Circuit
 from deeds_mcp.writer import FF_IN, FF_OUT, GATE_PINS
 
 
@@ -11,7 +11,8 @@ def body(p):
         return p.x, p.y - 12, p.x + 12, p.y
     if p.code in LIB:
         return p.x, p.y - LIB[p.code][3] + 2, p.x + LIB[p.code][2], p.y
-    return p.x, p.y - 8, p.x + (8 if p.code == NOT else 12), p.y
+    rows = [dy for _, dy in GATE_PINS[p.fan_in]] if p.fan_in > 1 else [0]
+    return p.x, p.y + min(-8, *rows), p.x + (8 if p.fan_in == 1 else 12), p.y + max(0, *rows)
 
 
 def pin_positions(p):
@@ -24,7 +25,7 @@ def pin_positions(p):
         return {n: (p.x + dx, p.y + dy) for n, dx, dy in table}
     if p.code in LIB:
         return {n: (p.x + dx, p.y + dy) for n, (_, dx, dy, _d) in LIB[p.code][4].items()}
-    if p.code == NOT:
+    if p.code in (NOT, BUF):
         return {0: (p.x + 10, p.y - 4), 1: (p.x - 2, p.y - 4)}
     return {0: (p.x + 14, p.y - 4)} | {n: (p.x - 2, p.y + dy) for n, dy in GATE_PINS[p.fan_in]}
 

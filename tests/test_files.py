@@ -28,7 +28,7 @@ def test_create_never_overwrites(make, tmp_path):
 
 
 @pytest.mark.parametrize("gates, message", [
-    ([{"name": "g", "type": "AND", "inputs": ["A", "B", "A", "B", "A"]}], "not supported"),   # 5 inputs
+    ([{"name": "g", "type": "AND", "inputs": list("ABABABA")}], "not supported"),   # 7 inputs
     ([{"name": "g", "type": "NOT", "inputs": ["A", "B"]}], "not supported"),
     ([{"name": "g", "type": "AND", "inputs": ["A", "nope"]}], "nknown"),
     ([{"name": "g", "type": "AND", "inputs": ["A", "B"]}, {"name": "g", "type": "OR", "inputs": ["A", "B"]}], "uplicate"),

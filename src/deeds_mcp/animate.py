@@ -96,6 +96,13 @@ class Window:
         self.user.SetWindowPos(h, None, 0, 0, width, height, 0x0416)  # keep position and order; not limited to the screen size
 
     def picture(self, h: int) -> Image.Image:
+        for _ in range(10):  # Windows sometimes refuses while it is busy
+            if (im := self._picture(h)) is not None:
+                return im
+            time.sleep(0.2)
+        raise ValueError("Could not read the DEEDS window.")
+
+    def _picture(self, h: int) -> Image.Image | None:
         left, top, right, bottom = self.rect(h)
         w, q = right - left, bottom - top
         screen = self.user.GetDC(None)
@@ -107,7 +114,7 @@ class Window:
             head = (self.C.c_uint32 * 10)(40, w, -q & 0xFFFFFFFF, 1 | 32 << 16)
             data = self.C.create_string_buffer(w * q * 4)
             if not self.gdi.GetDIBits(dc, bitmap, 0, q, data, head, 0):
-                raise ValueError("Could not read the DEEDS window.")
+                return None
         finally:
             self.gdi.DeleteDC(dc)
             self.gdi.DeleteObject(bitmap)
@@ -135,7 +142,7 @@ def default_steps(c: Circuit) -> list[dict[str, int]]:
     rnd, names = random.Random(1), [i.name for i in c.inputs]
     if not (c.ffs or c.clocks or any(u not in c.comb_libs for u in c.libs)):
         n = len(names)
-        rows = range(1 << n) if n <= 5 else [0, (1 << n) - 1, *(rnd.getrandbits(n) for _ in range(30))]
+        rows = range(1 << n) if n <= 5 else [0, (1 << n) - 1, *(rnd.getrandbits(n) for _ in range(30 if n <= 20 else 14))]
         return [{name: r >> (n - 1 - k) & 1 for k, name in enumerate(names)} for r in rows]
     asynchronous = {c.ff_net(f, pin) for f in c.ffs for pin in ("pr", "clr")} | {c.lib_net(u, "CL'") for u in c.libs if u not in c.comb_libs}
     resets = [i.name for i in c.inputs if c.net(i, 0) in asynchronous]
@@ -147,11 +154,13 @@ def default_steps(c: Circuit) -> list[dict[str, int]]:
         steps += [{ck.name: 1 for ck in c.clocks}, {ck.name: 0 for ck in c.clocks}]
         if k == 9 and resets:
             steps += [{resets[0]: 0}, {resets[0]: 1}]
-    return [s for s in steps if s]
+    if any(u.kind.startswith("LIB_LATCH") for u in c.libs):  # latches react to the order of changes, so make one at a time
+        steps = steps[:1] + [{k: v} for s in steps[1:] for k, v in s.items()]
+    return [s for s in steps if s][:MAX_STEPS]
 
 
-def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict[str, str]], seconds: float, out_png: str) -> list[dict[str, str]]:
-    """Run the animation and return the outputs after each step. Element 0 is the state before the first step."""
+def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict[str, str]], seconds: float, out_png: str) -> tuple[list[dict[str, str]], bool]:
+    """Run the animation. Returns the outputs after each step (element 0 is the state before the first one) and whether DEEDS warned."""
     end = time.monotonic() + seconds
 
     def wait(what, limit: float, message: str):
@@ -162,6 +171,7 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
             time.sleep(0.05)
         return got
 
+    log: list[dict[str, str]] = []
     main = wait(lambda: w.top("TDeedsDcsMainForm"), 15, "DEEDS did not open its window.")
     canvas = wait(lambda: w.children(main, "TScrollBox"), 5, "Could not find the drawing area of DEEDS.")[-1]
     time.sleep(0.8)
@@ -169,7 +179,15 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
 
     if size[0] * size[1] > 40_000_000:
         raise ValueError("The circuit is too large.")
-    look = lambda: w.picture(canvas)
+
+    def look() -> Image.Image:
+        im = w.picture(canvas)
+        if len(log) and im.height < size[1] and w.children(main, "TStringGrid"):  # DEEDS has opened its list of warnings below
+            left, top, right, bottom = w.rect(main)
+            w.resize(main, right - left, bottom - top + size[1] - im.height + 20)
+            time.sleep(0.3)
+            im = w.picture(canvas)
+        return im
 
     def outputs(im: Image.Image) -> dict[str, str]:
         return {o.name: digit(im, 5 * o.x + SINK[0], 5 * o.y + SINK[1]) for o in c.outputs}
@@ -213,7 +231,7 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
     level = {p.name: 0 for p in c.inputs + c.clocks}
     parts = {p.name: p for p in c.inputs + c.clocks}
     im, got = settled(expected[0])
-    log = [got]
+    log.append(got)
     for step, want in zip(steps, expected[1:]):
         for name, value in step.items():
             if value == level[name]:
@@ -235,7 +253,7 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
             break
     if out_png:
         im.crop((0, 0, *size)).save(out_png)
-    return log
+    return log, bool(w.children(main, "TStringGrid"))
 
 
 @mcp.tool(title="Verify in DEEDS", annotations=RUNS_DEEDS)
@@ -249,6 +267,7 @@ def verify_in_deeds(path: str, steps: list[dict[str, int]] = [], out_png: str = 
     verdict: "pass", "fail" or "incomplete" (see why). mismatches lists the steps where DEEDS and the simulator differ;
     X means unknown, which DEEDS shows as "--". The comparison finds circuits that DEEDS treats differently from the
     simulator; compare deeds_outputs with what the user asked for to know that the design itself is right.
+    deeds_warning appears if DEEDS warned about unknown signals on the way (normal before a reset).
     out_png: optional new file for a picture of the DEEDS drawing after the last step.
     """
     exe, target = deeds_exe(), circuit_file(path)
@@ -259,7 +278,7 @@ def verify_in_deeds(path: str, steps: list[dict[str, int]] = [], out_png: str = 
         return result | {"why": "DEEDS could not load the file."}
     result["opens_in_deeds"] = True
     if c.unsupported:
-        return result | {"verdict": "incomplete", "why": "It opens, but the simulator does not support: " + ", ".join(sorted({p.kind for p in c.unsupported}))}
+        return result | {"verdict": "incomplete", "why": "It opens, but the simulator does not support: " + ", ".join(sorted({p.title for p in c.unsupported}))}
     if not c.outputs:
         return result | {"verdict": "incomplete", "why": "It opens, but it has no outputs to read."}
     names = [p.name for p in c.inputs + c.clocks]
@@ -279,7 +298,7 @@ def verify_in_deeds(path: str, steps: list[dict[str, int]] = [], out_png: str = 
 
     def work(desktop: int, pid: int) -> None:
         try:
-            done["log"] = play(Window(desktop, pid), c, steps, expected, max_seconds, picture)
+            done["log"], done["warned"] = play(Window(desktop, pid), c, steps, expected, max_seconds, picture)
         except Refused as e:
             done["refused"] = str(e)
         except (OSError, ValueError) as e:
@@ -310,5 +329,6 @@ def verify_in_deeds(path: str, steps: list[dict[str, int]] = [], out_png: str = 
     return result | {
         "verdict": "fail" if wrong or issues else "incomplete" if unknown or not complete else "pass", "why": why,
         "steps_run": len(log) - 1, "mismatches": wrong[:20], "deeds_outputs": [{"applied": r["applied"], "outputs": r["deeds"]} for r in rows],
+        **({"deeds_warning": "One or more invalid input signals (Unknown or High Z)"} if done["warned"] else {}),
         **({"picture": picture} if picture else {}),
     }

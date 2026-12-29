@@ -159,7 +159,7 @@ def synthesize_fsm(states: list[str], transitions: list[dict], inputs: list[str]
     e.g. {"S0": "00", "S1": "01"}. reset_state: the first state unless given.
     unused_states: DONT_CARE gives the smallest equations, but a circuit that ever got into an unused code could stay
     there; RESET sends unused codes to the reset state at the next clock edge.
-    style: AND_OR or NAND (only NAND gates, except an XOR and a NOT that hold the unused PR or CLR pins at 1). State bits plus inputs may be at most 8.
+    style: AND_OR or NAND (only NAND gates). State bits plus inputs may be at most 8.
 
     The circuit has a clock CLK and an active-low reset switch nRESET. It starts at 0, which holds the reset state; turn
     it on to run. The state bits are flip-flops Q1, Q0, ... (most significant first), also shown as outputs. The written

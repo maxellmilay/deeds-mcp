@@ -6,6 +6,7 @@ import re
 
 from .app import READS, mcp
 from .common import table_for
+from .library import verilog
 from .pbs import Circuit, MAX_INPUTS
 
 
@@ -68,8 +69,8 @@ def export_verilog(path: str) -> str:
     c = Circuit(path)
     if c.unsupported:
         raise ValueError("Cannot export: unsupported components present.")
-    if len(c.libs) > len(c.comb_libs):
-        raise ValueError("Cannot export: counters and registers (library parts) are not supported by the Verilog export yet.")
+    if any(u not in c.comb_libs for u in c.libs):
+        raise ValueError("Cannot export: counters, registers and latches (library parts) are not supported by the Verilog export yet.")
     if c.ffs or c.clocks:
         raise ValueError("Cannot export: flip-flops and clocks are not supported by the Verilog export yet.")
     ident = {}
@@ -94,7 +95,7 @@ def export_verilog(path: str) -> str:
     for u in c.comb_libs:
         for nm, n in c.lib_pins[u.id]["out"].items():
             if n is not None:
-                wire = f"{u.name}_{nm}"
+                wire = f"{u.name}_{nm}".replace("'", "_n")
                 while wire in used:
                     wire += "_"
                 used.add(wire)
@@ -104,14 +105,7 @@ def export_verilog(path: str) -> str:
         for nm, n in c.lib_pins[u.id]["out"].items():
             if n is None:
                 continue
-            if u.kind.startswith("LIB_DECODER"):
-                address = [pin[f"A{k}"] if int(nm[1:]) >> k & 1 else f"~{pin[f'A{k}']}" for k in range(len(pin) - 1)]
-                value = " & ".join([pin["EN"], *reversed(address)])
-            elif "S1" in pin:
-                value = f"{pin['S1']} ? ({pin['S0']} ? {pin['I3']} : {pin['I2']}) : ({pin['S0']} ? {pin['I1']} : {pin['I0']})"
-            else:
-                value = f"{pin['S0']} ? {pin['I1']} : {pin['I0']}"
-            lib_lines += [f"  wire {lib_wires[n]};", f"  assign {lib_wires[n]} = {value};"]
+            lib_lines += [f"  wire {lib_wires[n]};", f"  assign {lib_wires[n]} = {verilog(u.kind, pin, nm)};"]
 
     mod = re.sub(r"\W", "_", c.path.stem, flags=re.ASCII)
     mod = mod if re.match(r"[A-Za-z_]", mod) else "_" + mod

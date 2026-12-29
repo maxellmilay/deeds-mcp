@@ -34,25 +34,36 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 
 Only the last three need DEEDS. Everything else works anywhere Python runs, with no DEEDS installation.
 
-**Library parts** (decoders 2-4 and 3-8, multiplexers 2-1 and 4-1, UCnt4, universal counters Cnt4 and Cnt8,
-universal registers Univ4 and Univ8) can be read, drawn, simulated and, except UCnt4, created.
+**Parts that can be read, drawn, simulated and created:**
+
+- Gates: NOT, buffer, and AND, NAND, OR, NOR, XOR and XNOR with 2, 3, 4, 5, 6 or 8 inputs; the fixed High Level and Low Level.
+- Flip-flops and latches: D, JK, T (made from a JK), E, SR, SR-latch and D-latch.
+- Counters: UCnt4, ECnt4, DCnt4, DCnt8, CntBCD, CntBQN (bi-quinary), Cnt4 and Cnt8.
+- Registers: PiPo, PiSo, SiPo and Univ, with 4 or 8 bits.
+- Decoders 2-4 to 5-32 and '138, encoder '147, multiplexers 2-1 to 32-1, demultiplexers 1-2 to 1-32.
+- Arithmetic: half, full and 4-bit adder, 4-bit complementer, comparator and equality detector, 2x2 and 4x4 multiplier.
+
+LEDs, test points and hexadecimal displays are recognised and ignored in simulation, because they drive nothing. **The other
+DEEDS components are only recognised by name**: bus versions, 3-state buffers, memories, converters, timers, dip switches,
+push-buttons and the like. A circuit with one of them can be read and drawn, but not simulated or created.
 
 ![A full adder drawn by render_circuit](https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/screenshots/full-adder.png)
 
 ## Verification: what is checked and what is assumed
 
-- **Assumed, not checked against DEEDS:** the UCnt4 counter, and unconnected inputs (which read as unknown, `X`) other than a
-  flip-flop's preset.
-- **Seen in DEEDS:** an unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released.
-  `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XOR gate that has both inputs on one signal, and a NOT.
+- **Assumed, not checked against DEEDS:** what an unknown (`X`) input does to counters, registers, latches and the E flip-flop.
+- **Measured in DEEDS:** what an unknown input does to decoders, multiplexers, demultiplexers and arithmetic parts, and that an
+  unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released. `create_circuit` therefore connects
+  an unused `PR` or `CLR` to High Level.
 - **Every file the server writes is checked first:** it is loaded in DEEDS, out of sight, if DEEDS is installed
   (`opens_in_deeds`; takes about a second), and its wiring is checked (`wiring_problems`). Set the environment variable
   `DEEDS_CHECK=0` to skip the DEEDS part.
-- **Run in DEEDS's animation and compared with the simulator** (`verify_in_deeds`): every gate size, state machines with D,
-  JK and T flip-flops, a 4-bit adder/subtractor, a ripple counter, and Cnt4, Cnt8, Univ4, Univ8, both decoders and both
-  multiplexers. `DEEDS_LIVE=1 pytest tests/test_animate.py` repeats most of this.
-- **Loaded in DEEDS:** every gate size, flip-flop and library part that `create_circuit` writes. The part code of DEEDS's own
-  XNOR gate is not known, so an XNOR is written as an XOR and a NOT.
+- **Run in DEEDS's animation and compared with the simulator** (`verify_in_deeds`): every gate kind and size, every part in the
+  list above, state machines with D, JK and T flip-flops, a 4-bit adder/subtractor and a ripple counter. Parts with many
+  inputs were tried with a sample of the input combinations, not all. `DEEDS_LIVE=1 pytest tests/test_animate.py` repeats most
+  of this.
+- **Read from files saved by DEEDS:** the part code of each component and every pin position. Three large 32-bit PROMs are
+  missing from the list of names.
 - Simulation is zero-delay: no gate timing or glitches.
 - The test suite builds circuits with the tools themselves (an adder/subtractor checked over all 512 input
   combinations, a BCD-to-7-segment decoder, latches and flip-flops) and needs no DEEDS installation.

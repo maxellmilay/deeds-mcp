@@ -89,10 +89,10 @@ def test_verilog_export(make):
     assert "module" in text and "endmodule" in text
 
 
-def test_xnor_is_written_in_a_form_deeds_can_load(make, tmp_path):
+def test_xnor_has_the_code_of_deeds_and_old_files_can_be_repaired(make, tmp_path):
     """DEEDS refuses files with part code 0x16n0, which versions before 0.4.0 wrote for XNOR."""
     path = make("xn", ["A", "B", "C"], [{"name": "g", "type": "XNOR", "inputs": ["A", "B", "C"]}], {"Y": "g"})
-    assert sorted(g.kind for g in Circuit(path).gates) == ["NOT", "XOR"]
+    assert [(g.kind, g.code) for g in Circuit(path).gates] == [("XNOR", 0x7830)]
     good = make("x", ["A", "B"], [{"name": "g", "type": "XOR", "inputs": ["A", "B"]}], {"Y": "g"})
     old = tmp_path / "old.pbs"
     old.write_bytes(Path(good).read_bytes().replace(b"\x20\x15", b"\x20\x16"))

@@ -12,8 +12,10 @@ New tools:
   clock, reads the outputs and compares them with the simulator, all out of sight.
 
 Creating circuits:
-- `create_circuit` can use library parts: counters, registers, decoders and multiplexers (`parts`). All were
-  compared with DEEDS.
+- `create_circuit` can use 45 library parts (`parts`): counters, registers, latches, decoders, encoders, multiplexers,
+  demultiplexers, adders, comparators and multipliers. Each was compared with DEEDS. The README has the list.
+- Gates can have 5, 6 or 8 inputs, and there is a buffer (`BUF`).
+- `HIGH` and `LOW` can be used as a source anywhere. They add DEEDS's High Level and Low Level parts, not switches.
 - New layout. Circuits are much more compact and read left to right: a 4-bit adder/subtractor went from 598 x 544 grid
   units to 350 x 148. Circuits that are too wide continue in a second row. Switches now always stand on the left.
 - `create_circuit`, `edit_circuit`, `minimize` and `synthesize_fsm` return `names_in_file`, which maps your names to the
@@ -22,7 +24,11 @@ Creating circuits:
   `opens_in_deeds` and `wiring_problems`. `DEEDS_CHECK=0` turns the DEEDS part off.
 
 Analysis:
-- `truth_table`, `compare_circuits` and `export_verilog` work with decoders and multiplexers.
+- `truth_table`, `compare_circuits` and `export_verilog` work with all library parts that have no memory.
+- Components that are not supported are reported with the name DEEDS gives them. LEDs, test points and displays no longer
+  make a circuit unsupported.
+- Unknown (`X`) inputs of decoders, multiplexers and arithmetic parts now have the same effect as in DEEDS.
+- `check_circuit` reports library parts with an unconnected clock, clear or preset pin.
 
 Fixed:
 - `deeds_report` timed out, because DEEDS rejects the output path it was given. It also no longer shows a window.
@@ -30,10 +36,12 @@ Fixed:
   at once, not at the next change of the count.
 - `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
   reports that counters and registers are not supported.
-- DEEDS could not load circuits with an XNOR gate ("Error loading the circuit file"). XNOR is now written as an XOR and a
-  NOT. `check_circuit` reports files with the old gate, and `edit_circuit` makes a corrected copy.
-- Flip-flops with an unconnected preset or clear pin showed `--` (unknown) in DEEDS. `create_circuit` now holds unused
-  `PR` and `CLR` pins at 1, `check_circuit` reports unconnected ones as a problem, and the simulator reads them as
+- DEEDS could not load circuits with an XNOR gate ("Error loading the circuit file"). The gate now has the part code
+  that DEEDS uses. `check_circuit` reports files with the old gate, and `edit_circuit` makes a corrected copy.
+- DEEDS refused to simulate a UCnt4 ("two or more outputs connected to the same netlist"), because its clock pin was marked as
+  an output in the file.
+- Flip-flops with an unconnected preset or clear pin showed `--` (unknown) in DEEDS. `create_circuit` now connects unused
+  `PR` and `CLR` pins to High Level, `check_circuit` reports unconnected ones as a problem, and the simulator reads them as
   unknown, like DEEDS.
 - `create_circuit` silently kept only the last of several gates with the same name if the circuit had a clock.
 
