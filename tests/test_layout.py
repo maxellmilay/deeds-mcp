@@ -66,7 +66,14 @@ def check(path, inputs, gates, outputs, **kw):
     want |= {f["name"]: {k: v for k, v in f.items() if k not in ("name", "type", "edge")} for f in kw.get("flipflops", [])}
     want |= {u["name"]: u["pins"] for u in kw.get("parts", [])}
     want |= {f"output {o}": s for o, s in outputs.items()}
-    assert connections(str(path), made["names_in_file"]) == want
+    got = connections(str(path), made["names_in_file"])
+    for name in [n for n in got if n.startswith("tie")]:  # an omitted PR or CLR is held at 1 by XNOR(s, s)
+        kind, (a, b) = got.pop(name)
+        assert kind == "XNOR" and a == b and a in [*inputs, *kw["clocks"]]
+    for f in kw.get("flipflops", []):
+        for pin in {"PR", "CLR"} - set(f):
+            assert got[f["name"]].pop(pin).startswith("tie")
+    assert got == want
     assert made["inputs"] == inputs and made["outputs"] == list(outputs)  # the order gives truth tables their meaning
     return made
 

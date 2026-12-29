@@ -1,6 +1,7 @@
 """Creating and editing .pbs files: layout, routing and the create/edit/rename tools."""
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 import re
 import struct
@@ -228,7 +229,7 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
     Types: NOT (1 input); AND NAND OR NOR XOR XNOR (2-4 inputs; chain gates for more).
     clocks: clock labels (usable as sources). flipflops: [{"name": "ff1", "type": "D" | "JK" | "T", "edge": "PET"
     (default) | "NET", "D": src, "CLK": src, "PR": src, "CLR": src}] (JK uses J and K, T uses T; PR and CLR are
-    optional and active low). Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
+    optional and active low; DEEDS reads an unconnected one as unknown, so an omitted one is held at 1 by an added XNOR gate). Flip-flop outputs are the sources "ff1.Q" and "ff1.QN". A T flip-flop is built as a
     JK with J and K tied together. sequences: {"D": [300, 700, 500]} gives a switch a saved test sequence of
     alternating segment lengths in ns (starting from 0).
     clock_period_ns: period of every clock, a multiple of 10 from 200 to 2000 (DEEDS offers 200 nS upward; only 200
@@ -276,6 +277,19 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
             kind = "JK"
         ffs[name] = (kind, edge, f)
     net = {name: (str(g["type"]).upper(), list(g["inputs"])) for name, g in unique(gates, "gate").items()}
+    # DEEDS reads an unconnected PR or CLR as unknown, and then so is Q. XNOR of a signal with itself is a 1 without glitches.
+    ties: dict[str, str] = {}
+    for _, _, f in ffs.values():
+        for pin, other in (("PR", "CLR"), ("CLR", "PR")):
+            if pin not in f:
+                known = [*inputs, *clocks]  # not a gate or flip-flop, whose output can be unknown at first
+                source = f[other] if f.get(other) in known else known[0] if known else None
+                if source is None:
+                    continue
+                if source not in ties:
+                    ties[source] = next(n for k in itertools.count(1) if (n := f"tie{k}") not in {*net, *ffs, *clocks, *inputs, *(u["name"] for u in parts)})
+                    net[ties[source]] = ("XNOR", [source, source])
+                f[pin] = ties[source]
     libs, made = {}, {*net, *ffs, *clocks}
     for name, u in unique(parts, "part").items():
         pins = {k: fixed(v.upper(), [1] if v.upper() == "HIGH" else None) if v.upper() in ("HIGH", "LOW") and v not in made else v

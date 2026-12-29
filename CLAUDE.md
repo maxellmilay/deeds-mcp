@@ -52,6 +52,9 @@ ignore that `pyproject.toml`. Do not ship `server/lib` or `server/venv`.
 **Tests.** Gates take at most 4 inputs, so helpers must split wider ORs. The handshake test has to read each reply
 before closing stdin, or it is flaky. `python -m deeds_mcp` subprocess tests need `src` on `PYTHONPATH`.
 
+**Unconnected flip-flop pins.** DEEDS reads an unconnected `PR` or `CLR` as unknown, and then `Q` too. Opening a circuit
+does not show this; only running the animation does.
+
 **DEEDS command line.** `DeedsDCS.exe -r <circuit>` writes `<circuit name>.txt` next to the circuit and exits. Adding an
 output path makes it stop at an "Invalid filename" message box. `DeedsDCS.exe <circuit>` opens the window, which can be
 captured with `PrintWindow` without touching the mouse or focus.

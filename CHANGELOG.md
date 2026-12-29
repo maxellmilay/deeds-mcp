@@ -24,6 +24,9 @@ Fixed:
 - `deeds_report` timed out, because DEEDS rejects the output path it was given.
 - `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
   reports that counters and registers are not supported.
+- Flip-flops with an unconnected preset or clear pin showed `--` (unknown) in DEEDS. `create_circuit` now holds unused
+  `PR` and `CLR` pins at 1, `check_circuit` reports unconnected ones as a problem, and the simulator reads them as
+  unknown, like DEEDS.
 - `create_circuit` silently kept only the last of several gates with the same name if the circuit had a clock.
 
 ## 0.3.2

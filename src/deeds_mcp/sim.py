@@ -97,8 +97,8 @@ def lib_state_outputs(u: Part, q, now: dict) -> dict:
 def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
     """Zero-delay simulation with flip-flops. Inputs and clocks keep their values between steps.
 
-    A flip-flop samples D (or J, K) from just before the clock edge. Unconnected PR/CLR pins count as
-    inactive. Returns one record per step: inputs, outputs, and each flip-flop's Q and Qbar.
+    A flip-flop samples D (or J, K) from just before the clock edge. An unconnected PR or CLR reads
+    as unknown, which makes Q unknown unless the other one is active (seen in DEEDS). Returns one record per step: inputs, outputs, and each flip-flop's Q and Qbar.
     """
     state = {}
     for name, v in (initial or {}).items():
@@ -150,8 +150,7 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
             for f in c.ffs:
                 kind, edge = f.ff
                 get = lambda src, key: (src.get(c.ff_net(f, key)) if c.ff_net(f, key) is not None else None)
-                pr = get(nets, "pr") if c.ff_net(f, "pr") is not None else 1
-                clr = get(nets, "clr") if c.ff_net(f, "clr") is not None else 1
+                pr, clr = get(nets, "pr"), get(nets, "clr")  # unconnected reads as unknown, as in DEEDS
                 q = state.get(f.id, (None, None))[0]
                 applies, forced = ff_async(pr, clr)
                 if applies:

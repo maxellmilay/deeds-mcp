@@ -78,7 +78,7 @@ def check_circuit(path: str) -> dict:
                 issues.append(f"{f.kind} {f.name} at ({f.x},{f.y}): {k.upper()} input not driven")
         for k in ("pr", "clr"):
             if c.ff_net(f, k) is None:
-                notes.append(f"{f.name}: {k.upper()} is unconnected; the simulator treats it as inactive (1).")
+                issues.append(f"{f.kind} {f.name} at ({f.x},{f.y}): {k.upper()} is unconnected, which DEEDS reads as unknown, so Q becomes unknown; connect it to a 1")
     for i in c.inputs + c.clocks:
         if not i.links:
             issues.append(f"{'Clock' if i.kind == 'CLOCK' else 'Input'} {i.name}: not connected")
@@ -123,7 +123,7 @@ def simulate(path: str, steps: list[dict[str, int]], initial: dict[str, int] = {
 
     Circuits with clocks and flip-flops are supported (D and JK, positive or negative edge, with PR/CLR
     active low), and so are DEEDS library parts: decoders 2-4/3-8, multiplexers 2-1/4-1, universal counters
-    Cnt4/Cnt8, the UCnt4 up counter and Univ4/Univ8 registers (behaviour measured in DEEDS; see LIB_BEHAVIOUR). Set a clock by its name, 0 then 1, to make an edge. `initial` sets flip-flop outputs
+    Cnt4/Cnt8, the UCnt4 up counter and Univ4/Univ8 registers (the README lists which were measured in DEEDS). Set a clock by its name, 0 then 1, to make an edge. `initial` sets flip-flop outputs
     before the first step, e.g. {"ff1": 1}; otherwise they start unknown (X) until set.
     """
     c = Circuit(path)

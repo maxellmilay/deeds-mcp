@@ -45,7 +45,9 @@ whose behaviour has not been measured in DEEDS (see below).
   timing diagrams compared with this simulator). `tests/test_library_parts.py` encodes those results.
 - **Simulated by analogy, not checked against DEEDS:** Cnt8, Univ8, the 2-4 decoder, the 2-1 multiplexer, UCnt4, the
   terminal-count output when the count-enable `Et` is low, the register's clear behaviour, and unconnected inputs
-  (which read as unknown, `X`).
+  (which read as unknown, `X`) other than a flip-flop's preset.
+- **Seen in DEEDS:** an unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released.
+  `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XNOR gate that has both inputs on one signal.
 - Simulation is zero-delay: no gate timing or glitches.
 - The test suite builds circuits with the tools themselves (an adder/subtractor checked over all 512 input
   combinations, a BCD-to-7-segment decoder, latches and flip-flops) and needs no DEEDS installation.

@@ -31,10 +31,19 @@ def test_1011_detector(tmp_path, flipflop, style, encoding, edge):
     synthesize_fsm(**DETECTOR, flipflop=flipflop, style=style, encoding=encoding, edge=edge, out_pbs=f)
     assert problems(f) == [] and analysis.check_circuit(f)["ok"]
     if style == "NAND":
-        assert {g.kind for g in Circuit(f).gates} == {"NAND"}
+        assert sorted(g.kind for g in Circuit(f).gates if g.kind != "NAND") == ["XNOR"]  # holds the unused PR pins at 1
     stream = "1011011" + "".join(random.Random(3).choice("01") for _ in range(40)) + "1011"
     out = clocked(f, [{"X": int(b)} for b in stream], int(edge == "PET"))
     assert [o["Z"] for o in out] == ["1" if stream[:k + 1].endswith("1011") else "0" for k in range(len(stream))]
+
+
+@pytest.mark.parametrize("reset_state", DETECTOR["states"])
+def test_no_flip_flop_pin_is_left_unconnected(tmp_path, reset_state):
+    """DEEDS reads an unconnected PR or CLR as unknown, and every output of the machine with it."""
+    f = str(tmp_path / "d.pbs")
+    synthesize_fsm(**DETECTOR, flipflop="JK", reset_state=reset_state, out_pbs=f)
+    c = Circuit(f)
+    assert all(c.ff_net(ff, pin) is not None for ff in c.ffs for pin in ("j", "k", "clk", "pr", "clr"))
 
 
 def test_textbook_equations():
