@@ -46,3 +46,33 @@ def test_built_bundle_contains_the_package_and_a_dependency_only_pyproject(tmp_p
     pyproject = zipfile.ZipFile(out).read("pyproject.toml").decode()
     assert "build-system" not in pyproject and "mcp>=" in pyproject and "pillow" in pyproject
     assert not any(n.startswith(("tests/", "server/lib", "server/venv")) for n in names)
+
+
+def test_the_readme_lists_every_library_part_with_its_pins():
+    from deeds_mcp.library import LIB, LIB_TYPES
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|") and line.count("|") == 5]
+    listed = {}
+    for _, types, *pins in rows[2:]:
+        for kind in re.findall(r"`(\w+)`", types):
+            assert kind not in listed
+            listed[kind] = pins
+    assert set(listed) == set(LIB_TYPES)
+    for kind, cells in listed.items():
+        for cell, way in zip(cells, ("in", "out")):
+            real = {re.sub(r"\W", "", nm) for nm, _, _, d in LIB[LIB_TYPES[kind]][4].values() if d == way}
+            shown, last = set(), []
+            for item in re.split(r", | or ", cell.replace("'", "")):
+                span = re.fullmatch(r"([A-Z]+)(\d)\.\.\1(\d)", item)
+                if item == "...":  # goes on with the numbers after the last pin
+                    shown |= {nm for nm in real if nm[0] == last[-1][0] and nm[1:].isdigit()}
+                elif span:
+                    lo, hi = sorted((int(span[2]), int(span[3])))
+                    if not (" or " in cell and hi == 7 and "8" not in kind):  # the 8-bit alternative
+                        shown |= {f"{span[1]}{i}" for i in range(lo, hi + 1)}
+                else:
+                    shown.add(item)
+                    last.append(item)
+            if "..." in cell:  # the short list may name one pin more than the smallest part has
+                shown &= real | {nm for nm in shown if not nm[-1].isdigit()}
+            assert shown == real, (kind, way)

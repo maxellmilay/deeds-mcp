@@ -43,7 +43,45 @@ Only the last three need DEEDS. Everything else works anywhere Python runs, with
 - Decoders 2-4 to 5-32 and '138, encoder '147, multiplexers 2-1 to 32-1, demultiplexers 1-2 to 1-32.
 - Arithmetic: half, full and 4-bit adder, 4-bit complementer, comparator and equality detector, 2x2 and 4x4 multiplier.
 
-LEDs, test points and hexadecimal displays are recognised and ignored in simulation, because they drive nothing. **The other
+<details>
+<summary>Names and pins of the 45 library parts, for <code>parts</code> in <code>create_circuit</code></summary>
+
+| Part | Type | Inputs | Outputs |
+|---|---|---|---|
+| Up counter, 4-bit | `UCNT4` | Ck, CL | Q3..Q0, TC |
+| Up counter with enable, 4-bit | `ECNT4` | Ck, CL, En | Q3..Q0, TC |
+| Up/down counter with enable (UD: 1 = up) | `DCNT4`, `DCNT8` | Ck, CL, En, UD | Q3..Q0 or Q7..Q0, TC |
+| Decade counter, BCD or bi-quinary | `BCD`, `BIQUINARY` | Ck, CL, Et | Q3..Q0, TC |
+| Universal counter | `CNT4`, `CNT8` | Ck, CL, LD, UD, En, Et, P3..P0 or P7..P0 | Q3..Q0 or Q7..Q0, TC |
+| Universal register (S1 S0: 00 hold, 01 right, 10 left, 11 load) | `UNIV4`, `UNIV8` | Ck, CL, S1, S0, InR, InL, P3..P0 or P7..P0 | Q3..Q0 or Q7..Q0 |
+| Parallel in, parallel out register | `PIPO4`, `PIPO8` | Ck, CL, E, P3..P0 or P7..P0 | Q3..Q0 or Q7..Q0 |
+| Parallel in, serial out register | `PISO4`, `PISO8` | Ck, CL, E, LD, P3..P0 or P7..P0 | Q0 |
+| Serial in, parallel out register | `SIPO4`, `SIPO8` | Ck, CL, E, In | Q3..Q0 or Q7..Q0 |
+| E flip-flop, rising or falling edge | `E_PET`, `E_NET` | Ck, D, E, PR, CL | Q, QN |
+| SR flip-flop without a clock | `SR` | S, R, PR, CL | Q, QN |
+| SR latch with enable | `SR_LATCH` | En, S, R, PR, CL | Q, QN |
+| D latch | `D_LATCH` | En, D, PR, CL | Q, QN |
+| Decoder | `DEC2_4`, `DEC3_8`, `DEC4_16`, `DEC5_32` | A0, A1, ..., EN | Y0, Y1, ... |
+| '138 decoder (S1, S2 active low) | `DEC138` | A2..A0, S0, S1, S2 | Y0'..Y7' |
+| '147 priority encoder (all pins active low) | `ENC147` | I1..I9 | Q3'..Q0' |
+| Multiplexer | `MUX2_1`, `MUX4_1`, `MUX8_1`, `MUX16_1`, `MUX32_1` | I0, I1, ..., S0, S1, ... | Q |
+| Demultiplexer | `DEMUX1_2`, `DEMUX1_4`, `DEMUX1_8`, `DEMUX1_16`, `DEMUX1_32` | IN, S0, S1, ... | Q0, Q1, ... |
+| Half adder | `HALF_ADDER` | A, B | S, Co |
+| Full adder | `FULL_ADDER` | A, B, Ci | S, Co |
+| Adder, 4-bit (Ov: signed overflow) | `ADDER4` | A3..A0, B3..B0, Ci | S3..S0, Co, Ov |
+| Complementer, 4-bit (Cpl: invert, Two: also add 1) | `COMPLEMENTER4` | D3..D0, Cpl, Two | C3..C0 |
+| Comparator, 4-bit | `COMPARATOR4` | A3..A0, B3..B0 | LT, EQ, GT |
+| Equality detector, 4-bit | `EQUALITY4` | A3..A0, B3..B0 | EQ |
+| Multiplier, 2 x 2 bits | `MULTIPLIER2` | A1, A0, B1, B0 | M3..M0 |
+| Multiplier, 4 x 4 bits (sA, sB: 1 = signed) | `MULTIPLIER4` | A3..A0, B3..B0, sA, sB | M7..M0 |
+
+P3..P0 means P3, P2, P1 and P0. CL and PR are active low and act at once. Every input must be connected, except PR and CL of
+the flip-flops and latches; use `HIGH` or `LOW` for a fixed level. Outputs are used as sources, for example `u1.Q3`. Gates
+have the types `NOT`, `BUF`, `AND`, `NAND`, `OR`, `NOR`, `XOR` and `XNOR`. D, JK and T flip-flops go in `flipflops`.
+
+</details>
+
+LEDs, LED arrays and matrices, linear gauges, test points, and seven-segment and hexadecimal displays are recognised and ignored in simulation, because they drive nothing. **The other
 DEEDS components are only recognised by name**: bus versions, 3-state buffers, memories, converters, timers, dip switches,
 push-buttons and the like. A circuit with one of them can be read and drawn, but not simulated or created.
 

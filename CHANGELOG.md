@@ -13,7 +13,10 @@ New tools:
 
 Creating circuits:
 - `create_circuit` can use 45 library parts (`parts`): counters, registers, latches, decoders, encoders, multiplexers,
-  demultiplexers, adders, comparators and multipliers. Each was compared with DEEDS. The README has the list.
+  demultiplexers, adders, comparators and multipliers. Each was compared with DEEDS. The README lists
+  their names and pins.
+- 36 of these parts are new to the server. The other 9 could already be read and simulated: UCnt4, Cnt4, Cnt8, Univ4, Univ8,
+  decoders 2-4 and 3-8, and multiplexers 2-1 and 4-1.
 - Gates can have 5, 6 or 8 inputs, and there is a buffer (`BUF`).
 - `HIGH` and `LOW` can be used as a source anywhere. They add DEEDS's High Level and Low Level parts, not switches.
 - New layout. Circuits are much more compact and read left to right: a 4-bit adder/subtractor went from 598 x 544 grid
