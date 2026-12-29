@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import contextlib
+import itertools
 import os
 import shutil
 import subprocess
@@ -9,6 +11,8 @@ import sys
 import tempfile
 
 from .app import RUNS_DEEDS, mcp
+
+_COUNT = itertools.count(1)
 
 
 def deeds_exe() -> str:
@@ -35,9 +39,10 @@ def open_in_deeds(path: str) -> str:
     return f"Asked DEEDS to open {target}"
 
 
-def run_hidden(command: str, seconds: float) -> bool:
-    """Run a program on a separate, invisible Windows desktop, so that neither its window nor an error box can appear on
-    the user's screen. Returns whether it ended by itself; otherwise it is stopped."""
+@contextlib.contextmanager
+def hidden_process(command: str):
+    """Start a program on its own invisible Windows desktop, so that neither its window nor an error box can appear on the
+    user's screen. Gives (desktop, process id, wait), where wait(seconds) says whether it ended. It is stopped at the end."""
     import ctypes as C
     from ctypes import wintypes as W
 
@@ -53,7 +58,7 @@ def run_hidden(command: str, seconds: float) -> bool:
     user.CreateDesktopW.argtypes = [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p]
     user.CloseDesktop.argtypes = kernel.CloseHandle.argtypes = [W.HANDLE]
     kernel.WaitForSingleObject.argtypes = kernel.TerminateProcess.argtypes = [W.HANDLE, W.DWORD]
-    name = f"deeds-mcp-{os.getpid()}"
+    name = f"deeds-mcp-{os.getpid()}-{next(_COUNT)}"
     desktop = user.CreateDesktopW(name, None, None, 0, 0x10000000, None)  # GENERIC_ALL
     if not desktop:
         raise C.WinError(C.get_last_error())
@@ -61,17 +66,23 @@ def run_hidden(command: str, seconds: float) -> bool:
         startup, made = Startup(size=C.sizeof(Startup), desktop=name), Process()
         if not kernel.CreateProcessW(None, C.create_unicode_buffer(command), None, None, False, 0, None, None, C.byref(startup), C.byref(made)):
             raise C.WinError(C.get_last_error())
+        wait = lambda seconds: kernel.WaitForSingleObject(made.process, int(seconds * 1000)) == 0
         try:
-            ended = kernel.WaitForSingleObject(made.process, int(seconds * 1000)) == 0
-            if not ended:
-                kernel.TerminateProcess(made.process, 1)
-                kernel.WaitForSingleObject(made.process, 5000)
-            return ended
+            yield desktop, made.pid, wait
         finally:
+            if not wait(0):
+                kernel.TerminateProcess(made.process, 1)
+                wait(5)
             kernel.CloseHandle(made.thread)
             kernel.CloseHandle(made.process)
     finally:
         user.CloseDesktop(desktop)
+
+
+def run_hidden(command: str, seconds: float) -> bool:
+    """Run a program out of sight. Returns whether it ended by itself in time; otherwise it is stopped."""
+    with hidden_process(command) as (_, _, wait):
+        return wait(seconds)
 
 
 def batch_report(exe: str, target: str, seconds: float) -> str | None:

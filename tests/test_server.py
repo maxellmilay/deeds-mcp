@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 EXPECTED = {
-    "check_circuit", "compare_circuits", "create_circuit", "deeds_report", "device_timing", "edit_circuit", "export_verilog",
+    "check_circuit", "verify_in_deeds", "compare_circuits", "create_circuit", "deeds_report", "device_timing", "edit_circuit", "export_verilog",
     "list_circuits", "minimize", "open_in_deeds", "read_circuit", "rename_labels", "render_circuit", "run_test_sequence",
     "set_test_sequence", "simulate", "synthesize_fsm", "timing_diagram", "truth_table",
 }

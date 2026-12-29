@@ -97,9 +97,10 @@ def ff_node(name: str, kind: str, edge: str, srcs: dict[str, str]) -> Node:
                 [Pin(n, dx, dy, f"{name}.{o}") for o, (n, dx, dy) in FF_OUT.items()], 18, 4, 14)
 
 
-# type name -> (part code, behaviour measured in DEEDS)
-LIB_TYPES = {"CNT4": (0x2710, True), "CNT8": (0x2720, False), "UCNT4": (0x2600, False), "UNIV4": (0x3310, True), "UNIV8": (0x3320, False),
-             "DEC2_4": (0x4220, False), "DEC3_8": (0x4230, True), "MUX2_1": (0x4010, False), "MUX4_1": (0x4020, True)}
+# type name -> part code. All were compared with DEEDS's animation (verify_in_deeds). UCnt4 is missing because DEEDS refuses to
+# simulate one written in this file format ("two or more outputs connected to the same netlist"); a CNT4 does the same.
+LIB_TYPES = {"CNT4": 0x2710, "CNT8": 0x2720, "UNIV4": 0x3310, "UNIV8": 0x3320, "DEC2_4": 0x4220, "DEC3_8": 0x4230,
+             "MUX2_1": 0x4010, "MUX4_1": 0x4020}
 
 
 def lib_type(name: str, kind: str) -> str:
@@ -112,7 +113,7 @@ def lib_type(name: str, kind: str) -> str:
 
 def lib_node(name: str, kind: str, srcs: dict[str, str]) -> Node:
     """A counter, register, decoder or multiplexer. Pin names may be written without punctuation (CL for CL', UD for U/D')."""
-    code = LIB_TYPES[kind][0]
+    code = LIB_TYPES[kind]
     _, _, w, h, pins = LIB[code]
     plain = lambda s: re.sub(r"[^A-Z0-9]", "", str(s).upper())
     given = {plain(k): v for k, v in srcs.items()}
@@ -257,12 +258,13 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
     input pin; HIGH and LOW add a switch of that name for a fixed level (when simulating, set HIGH to 1 and LOW to 0;
     when running in DEEDS by hand, turn HIGH on). Outputs are sources such as "u1.Q3". Types and pins:
     CNT4, CNT8 counters: Ck, CL (active low), LD, UD (1 = up), En, Et, P3..P0 (P7..P0); outputs Q3..Q0 (Q7..Q0), TC.
-    UCNT4 up counter: Ck, CL; outputs Q3..Q0, TC. UNIV4, UNIV8 registers: Ck, CL, S1, S0 (00 hold, 01 shift right,
+    UNIV4, UNIV8 registers: Ck, CL, S1, S0 (00 hold, 01 shift right,
     10 shift left, 11 load), InR, InL, P3..P0; outputs Q3..Q0. DEC2_4, DEC3_8: A1 A0 (A2..A0), EN; outputs Y0, Y1, ...
     MUX2_1: I0, I1, S0; MUX4_1: I0..I3, S1, S0; output Q. All clocks act on the rising edge.
     names_in_file maps your gate, flip-flop and part names to the names other tools use (g1, ff1, u1, ...).
     The file is then loaded in DEEDS, out of sight, if DEEDS is installed (opens_in_deeds), and its wiring is checked
-    (wiring_problems). Before handing it over, also verify what it does with truth_table, simulate or timing_diagram.
+    (wiring_problems). Before handing it over, run verify_in_deeds if DEEDS is installed, and check the design with truth_table,
+    simulate or timing_diagram.
     """
     p = new_file(path)
     inputs, sequences = list(inputs), dict(sequences)
@@ -320,12 +322,7 @@ def create_circuit(path: str, inputs: list[str], gates: list[dict], outputs: dic
         raise ValueError("clock_period_ns must be a multiple of 10 between 200 and 2000")
     data, ids = layout(inputs, clocks, net, ffs, outputs, seqs, clock_period_ns, libs)
     save_new(p, data)
-    out = summary(p, ids)
-    assumed = sorted({kind for kind, _ in libs.values() if not LIB_TYPES[kind][1]})
-    if assumed:
-        out["warning"] = (f"The simulator's behaviour for {', '.join(assumed)} is assumed from similar parts and was not measured in DEEDS. "
-                          "Check the circuit in DEEDS.")
-    return out
+    return summary(p, ids)
 
 
 @mcp.tool(title="Edit circuit", annotations=WRITES_NEW_FILE)

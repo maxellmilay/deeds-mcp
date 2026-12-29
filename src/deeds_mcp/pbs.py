@@ -53,7 +53,7 @@ LIB_BEHAVIOUR = {
     "DECODER": "Outputs active high. EN active high (EN=0 -> all Y=0). Y[i]=1 when address (A0 = LSB) equals i.",
     "MUX_4_1": "Q = I[2*S1 + S0]; of the two select pins the left one is S1 (MSB).",
     "COUNTER_CNT": "Rising-edge. Counts only when En=1 and Et=1. CL' active low, asynchronous. U/D'=1 counts up, 0 down. LD=1 loads P on the clock edge "
-                   "(synchronous). TC=1 at 1111 counting up and 0000 counting down (checked up; down inferred from one pulse).",
+                   "(synchronous). TC=1 when Et=1 and the count is the last one: all ones counting up, zero counting down.",
     "REGISTER_UNIV": "Rising-edge. S1S0: 00 hold, 01 shift right (Q3<-InR, Q[i]<-Q[i+1]... toward Q0), 10 shift left (Q0<-InL), 11 parallel load of P.",
 }
 GATES = {0x1100: "AND", 0x1200: "NAND", 0x1300: "OR", 0x1400: "NOR", 0x1500: "XOR", 0x1600: "XNOR"}

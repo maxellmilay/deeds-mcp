@@ -89,7 +89,9 @@ def lib_state_outputs(u: Part, q, now: dict) -> dict:
         out = {f"Q{width - 1 - i}": b for i, b in enumerate(_bits(q, width))}
         ud = 1 if kind.endswith("UCNT4") else now.get("U/D'")
         top = (1 << width) - 1
-        out["TC"] = None if q is None or ud is None else int(q == (top if ud == 1 else 0))
+        last = None if q is None or ud is None else q == (top if ud == 1 else 0)
+        et = 1 if kind.endswith("UCNT4") else now.get("Et")  # measured: Et = 0 holds TC at 0, En and LD do not matter
+        out["TC"] = 0 if last is False or et == 0 else None if last is None else et
         return out
     return {f"Q{len(q) - 1 - i}": b for i, b in enumerate(q)}
 
@@ -98,7 +100,8 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
     """Zero-delay simulation with flip-flops. Inputs and clocks keep their values between steps.
 
     A flip-flop samples D (or J, K) from just before the clock edge. An unconnected PR or CLR reads
-    as unknown, which makes Q unknown unless the other one is active (seen in DEEDS). Returns one record per step: inputs, outputs, and each flip-flop's Q and Qbar.
+    as unknown, which makes Q unknown unless the other one is active (seen in DEEDS). Returns one
+    record per step: inputs, outputs, and each flip-flop's Q and Qbar.
     """
     state = {}
     for name, v in (initial or {}).items():
@@ -174,6 +177,9 @@ def run_circuit(c: Circuit, steps: list[dict], initial: dict | None = None):
                     if new != lstate[u.id]:
                         lstate[u.id] = new
                         changed = True
+                    # TC also follows its input pins, without a clock edge
+                    out = lib_state_outputs(u, new, lib_pins(u, nets))
+                    changed |= any(nets.get(n) != v for nm, v in out.items() if (n := c.lib_net(u, nm)) is not None)
             if not changed:
                 break
             ref = dict(nets)

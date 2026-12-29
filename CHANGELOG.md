@@ -8,10 +8,12 @@ New tools:
   create the circuit with AND-OR, OR-AND, NAND-only or NOR-only gates.
 - `synthesize_fsm`: turns a Moore or Mealy state table into state codes, D, JK or T flip-flop equations and a finished
   circuit, which is simulated for every state and input and compared with the table.
+- `verify_in_deeds`: tests a circuit in the real DEEDS program (Windows). It opens the file, flips the switches, steps the
+  clock, reads the outputs and compares them with the simulator, all out of sight.
 
 Creating circuits:
-- `create_circuit` can use library parts: counters, registers, decoders and multiplexers (`parts`). It warns when the
-  behaviour of a part was not measured in DEEDS.
+- `create_circuit` can use library parts: counters, registers, decoders and multiplexers (`parts`). All were
+  compared with DEEDS.
 - New layout. Circuits are much more compact and read left to right: a 4-bit adder/subtractor went from 598 x 544 grid
   units to 350 x 148. Circuits that are too wide continue in a second row. Switches now always stand on the left.
 - `create_circuit`, `edit_circuit`, `minimize` and `synthesize_fsm` return `names_in_file`, which maps your names to the
@@ -24,6 +26,8 @@ Analysis:
 
 Fixed:
 - `deeds_report` timed out, because DEEDS rejects the output path it was given. It also no longer shows a window.
+- The terminal count (`TC`) of Cnt4 and Cnt8 was simulated wrongly: it is 0 while `Et` is 0, and it follows `Et` and `U/D'`
+  at once, not at the next change of the count.
 - `export_verilog` wrote `1'bx` for signals driven by library parts. It now exports decoders and multiplexers, and
   reports that counters and registers are not supported.
 - DEEDS could not load circuits with an XNOR gate ("Error loading the circuit file"). XNOR is now written as an XOR and a

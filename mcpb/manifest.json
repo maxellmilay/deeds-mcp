@@ -48,7 +48,8 @@
     { "name": "edit_circuit", "description": "Change an unstamped circuit and write a new file." },
     { "name": "rename_labels", "description": "Rename switches and outputs in a copy of a circuit." },
     { "name": "open_in_deeds", "description": "Open a circuit in the DEEDS window (Windows, needs DEEDS)." },
-    { "name": "deeds_report", "description": "Run DEEDS batch mode and return its component/authorship report (Windows, needs DEEDS)." }
+    { "name": "deeds_report", "description": "Run DEEDS batch mode and return its component/authorship report (Windows, needs DEEDS)." },
+    { "name": "verify_in_deeds", "description": "Test a circuit in the real DEEDS program, out of sight: does it open, and does its animation match the simulator? (Windows, needs DEEDS.)" }
   ],
   "tools_generated": false,
   "compatibility": { "platforms": ["win32", "darwin", "linux"] }

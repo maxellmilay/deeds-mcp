@@ -29,8 +29,8 @@ A PyPI version cannot be replaced, so never tag without the owner's approval.
 
 - Tools never overwrite a file, and never create, alter or remove DEEDS authorship stamps.
 - Before giving a user a `.pbs` file, load it in DEEDS and check what it does, not only with our own simulator. Tools that
-  write a file must return `file_checks()` (in `writer.py`). For a new kind of circuit, also run its animation in DEEDS
-  (see "Automating the DEEDS window").
+  write a file must return `file_checks()` (in `writer.py`). For the file itself, run
+  `verify_in_deeds`; after changing the writer, the simulator or `animate.py`, run `DEEDS_LIVE=1 pytest tests/test_animate.py`.
 - Report unsupported parts as unsupported; do not guess their behaviour.
 - Say which behaviour was measured in DEEDS and which is assumed (README, "Verification").
 - A new tool needs a title and annotations (`READS`, `WRITES_NEW_FILE` or `RUNS_DEEDS` from `app.py`), an entry in
@@ -66,11 +66,9 @@ output path makes it stop at an "Invalid filename" message box. `DeedsDCS.exe <c
 captured with `PrintWindow` without touching the mouse or focus.
 
 **Automating the DEEDS window.** DEEDS has no classic menu bar and refuses background clicks on its menus and status
-bar. On the user's screen it must be brought to the front first, so do not do that without asking. Instead start it on its
-own invisible desktop (`run_hidden` in `desktop.py` shows how; call `SetThreadDesktop` first in the driving thread). There
-`PostMessageW` mouse messages to the smallest visible child window under a point work, and `PrintWindow` with flag 2
-captures the window. At 1936 x 1048: the animation button is at (418, 74), the automatic clock button at (439, 997), and
-a part at grid (x, y) has its icon at about (5x + 98, 5y + 164). With the automatic clock off, clicking a clock toggles it.
+bar. On the user's screen it must be brought to the front first, so do not do that without asking. `animate.py` starts it on its
+own invisible desktop instead, where posted mouse messages work. `PrintWindow` with flag 0 also draws what lies beyond the
+edge of the screen; flag 2 does not. The automatic clock must be off, so that clicking a clock toggles it.
 
 **Layout.** `layout.py` places and routes every new circuit; its docstring explains how. The reader takes connections from
 stored links, not wire coordinates, so `tests/geometry.py` checks what is drawn: nets that touch, wires through parts,
@@ -82,9 +80,7 @@ unless `proven_minimal` is false, which happens for some dense functions of 8 va
 
 ## Roadmap
 
-1. **Measure the assumed behaviour in DEEDS and add tests**: Cnt8, Univ8, the 2-4 decoder, the 2-1 multiplexer, UCnt4,
-   terminal count with `Et` low, the register's clear, and unconnected inputs. Run the probe circuits from
-   `tools/gen_lib.py` in DEEDS on an invisible desktop (see "Automating the DEEDS window"). Then update `LIB_TYPES`
-   in `writer.py`, `LIB_BEHAVIOUR` in `pbs.py` and "Verification" in the README.
+1. **Find two part codes or layouts** by reading files saved in DEEDS: its own XNOR gate, and why it refuses to simulate a
+   UCnt4 written by us in format 1.036 ("two or more outputs connected to the same netlist").
 2. Ideas, not agreed: `edit_circuit` for circuits with flip-flops and library parts, Verilog for sequential circuits,
    splitting gates with more than 4 inputs in `create_circuit`, merging equivalent states, state diagrams.

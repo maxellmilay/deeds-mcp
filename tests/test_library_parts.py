@@ -107,7 +107,7 @@ def test_created_mod_10_counter(tmp_path):
     pins = CNT4_COUNTING_UP | {"LD": "nine"}  # at 1001 the next edge loads 0
     made = writer.create_circuit(f, ["R"], [{"name": "nine", "type": "AND", "inputs": ["u.Q3", "u.Q0"]}], {f"Q{i}": f"u.Q{i}" for i in range(4)},
                                  clocks=["CLK"], parts=[{"name": "u", "type": "Cnt4", "pins": pins}])
-    assert "warning" not in made and made["names_in_file"]["u"] == "u1" and made["inputs"] == ["R", "HIGH", "LOW"]
+    assert made["names_in_file"]["u"] == "u1" and made["inputs"] == ["R", "HIGH", "LOW"]
     assert problems(f) == [] and analysis.check_circuit(f)["ok"]
     out = run(f, [{"HIGH": 1, "LOW": 0, "R": 0, "CLK": 0}, {"R": 1}] + edge("CLK") * 12)
     assert [count(o) for o in out[1::2]] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]
@@ -178,7 +178,7 @@ def test_parts_are_checked(tmp_path):
         make(type="MUX2_1", pins={"I0": "A", "I1": "A", "S0": "A", "S9": "A"})
     with pytest.raises(ValueError, match="unknown part type"):
         make(type="ROM", pins={})
-    assert "not measured" in make(type="MUX 2-1", pins={"I0": "A", "I1": "A", "S0": "A"})["warning"]
+    assert make(type="MUX 2-1", pins={"I0": "A", "I1": "A", "S0": "A"})["wiring_problems"] == []
 
 
 def test_verilog_export_and_edit_refuse_counters(tmp_path):
@@ -188,3 +188,14 @@ def test_verilog_export_and_edit_refuse_counters(tmp_path):
         compare_export.export_verilog(str(f))
     with pytest.raises(ValueError, match="can't be rewritten"):
         writer.edit_circuit(str(f), str(tmp_path / "new.pbs"))
+
+
+def test_terminal_count_follows_its_pins_as_measured_in_deeds(tmp_path):
+    """TC = 1 at the last count of the chosen direction while Et = 1, without a clock edge; En and LD do not matter."""
+    f, names = str(tmp_path / "tc.pbs"), ["CL", "LD", "UD", "En", "Et", "P"]
+    pins = {"Ck": "CLK", **{n: n for n in names[:5]}, **{f"P{i}": "P" for i in range(4)}}
+    writer.create_circuit(f, names, [], {"TC": "u.TC"}, clocks=["CLK"], parts=[{"name": "u", "type": "CNT4", "pins": pins}])
+    for p in (0, 1):  # load 0000 or 1111, then try every combination
+        rows = [{"UD": k >> 3 & 1, "En": k >> 2 & 1, "Et": k >> 1 & 1, "LD": k & 1} for k in range(16)]
+        out = run(f, [{**{n: 0 for n in names}, "CLK": 0}, {"CL": 1, "LD": 1, "P": p}, {"CLK": 1}, {"CLK": 0}, *rows])[4:]
+        assert [int(o["TC"]) for o in out] == [int(r["Et"] and r["UD"] == p) for r in rows]

@@ -30,29 +30,27 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 | `edit_circuit`, `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
 | `open_in_deeds` | Open a circuit in the DEEDS window | **Yes (Windows)** |
 | `deeds_report` | Run DEEDS's batch mode and return its component/authorship report | **Yes (Windows)** |
+| `verify_in_deeds` | Test a circuit in the real DEEDS program, out of sight: opens it, flips the switches, steps the clock and compares every output with the simulator. Returns pass, fail or incomplete | **Yes (Windows)** |
 
-Only the last two need DEEDS. Everything else works anywhere Python runs, with no DEEDS installation.
+Only the last three need DEEDS. Everything else works anywhere Python runs, with no DEEDS installation.
 
 **Library parts** (decoders 2-4 and 3-8, multiplexers 2-1 and 4-1, UCnt4, universal counters Cnt4 and Cnt8,
-universal registers Univ4 and Univ8) can be read, drawn, simulated and created. `create_circuit` warns when it uses one
-whose behaviour has not been measured in DEEDS (see below).
+universal registers Univ4 and Univ8) can be read, drawn, simulated and, except UCnt4, created.
 
 ![A full adder drawn by render_circuit](https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/screenshots/full-adder.png)
 
 ## Verification: what is checked and what is assumed
 
-- **Measured in DEEDS:** Cnt4, Univ4, the 3-8 decoder and the 4-1 multiplexer (probe circuits run in DEEDS and the
-  timing diagrams compared with this simulator). `tests/test_library_parts.py` encodes those results.
-- **Simulated by analogy, not checked against DEEDS:** Cnt8, Univ8, the 2-4 decoder, the 2-1 multiplexer, UCnt4, the
-  terminal-count output when the count-enable `Et` is low, the register's clear behaviour, and unconnected inputs
-  (which read as unknown, `X`) other than a flip-flop's preset.
+- **Assumed, not checked against DEEDS:** the UCnt4 counter, and unconnected inputs (which read as unknown, `X`) other than a
+  flip-flop's preset.
 - **Seen in DEEDS:** an unconnected flip-flop preset (`PR`) makes `Q` unknown as soon as the clear is released.
   `create_circuit` therefore holds an unused `PR` or `CLR` at 1 with an XOR gate that has both inputs on one signal, and a NOT.
 - **Every file the server writes is checked first:** it is loaded in DEEDS, out of sight, if DEEDS is installed
   (`opens_in_deeds`; takes about a second), and its wiring is checked (`wiring_problems`). Set the environment variable
   `DEEDS_CHECK=0` to skip the DEEDS part.
-- **Run in DEEDS:** a 1011 detector from `synthesize_fsm`, stepped through 14 input bits; state and output matched the
-  table every time.
+- **Run in DEEDS's animation and compared with the simulator** (`verify_in_deeds`): every gate size, state machines with D,
+  JK and T flip-flops, a 4-bit adder/subtractor, a ripple counter, and Cnt4, Cnt8, Univ4, Univ8, both decoders and both
+  multiplexers. `DEEDS_LIVE=1 pytest tests/test_animate.py` repeats most of this.
 - **Loaded in DEEDS:** every gate size, flip-flop and library part that `create_circuit` writes. The part code of DEEDS's own
   XNOR gate is not known, so an XNOR is written as an XOR and a NOT.
 - Simulation is zero-delay: no gate timing or glitches.
@@ -68,7 +66,7 @@ Required:
 - An **MCP client**: Claude Desktop, Claude Code, or another client that supports stdio servers
 
 Optional:
-- **Windows with DEEDS installed**, for `open_in_deeds` and `deeds_report`, and to check every new file (see
+- **Windows with DEEDS installed**, for `open_in_deeds`, `deeds_report` and `verify_in_deeds`, and to check every new file (see
   [Verification](#verification-what-is-checked-and-what-is-assumed)). The default path is
   `C:\Program Files (x86)\DeedsSuite\DeedsDCS.exe`. If DEEDS is elsewhere, set the `DEEDS_EXE` environment variable.
 
@@ -153,6 +151,7 @@ src/deeds_mcp/
   fsm.py             tool: synthesize_fsm
   writer.py          tools: create/edit/rename; the .pbs writer and the page-size check
   desktop.py         tools that need DEEDS on Windows: open_in_deeds, deeds_report
+  animate.py         tool: verify_in_deeds
   app.py, server.py  the FastMCP app and the `deeds-mcp` entry point
 tests/               pytest suite (no DEEDS install needed)
 tools/               build_mcpb.py (Claude Desktop bundle), gen_lib.py (probe circuits for library parts),

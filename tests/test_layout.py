@@ -16,7 +16,7 @@ def random_circuit(rnd, size):
     mix = rnd.choice([["gate"], ["gate", "gate", "ff"], ["gate", "gate", "ff", "lib"]])
     kinds = [("gate" if kind == "ff" and not clocks else kind, f"p{k}") for k in range(size) for kind in [rnd.choice(mix)]]
     types = {n: rnd.choice(list(writer.LIB_TYPES)) for k, n in kinds if k == "lib"}
-    pins = lambda n, way: [nm for nm, _, _, d in LIB[writer.LIB_TYPES[types[n]][0]][4].values() if d == way]
+    pins = lambda n, way: [nm for nm, _, _, d in LIB[writer.LIB_TYPES[types[n]]][4].values() if d == way]
     later = [n if k == "gate" else f"{n}.{rnd.choice(['Q', 'QN'] if k == 'ff' else pins(n, 'out'))}" for k, n in kinds]
     loops = rnd.choice([0, 0, 0.1])
     for k, (kind, name) in enumerate(kinds):
