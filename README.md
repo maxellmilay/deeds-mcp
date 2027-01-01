@@ -25,9 +25,10 @@ rather than guessed. **It is an unofficial tool and is not affiliated with DEEDS
 | `render_circuit` | Draw a `.pbs` as an SVG (and PNG) schematic | No |
 | `minimize` | Smallest SOP and POS of a function (up to 8 variables), Karnaugh map, and an optional AND-OR, OR-AND, NAND-only or NOR-only circuit | No |
 | `synthesize_fsm` | Moore or Mealy state table to state codes, D/JK/T flip-flop equations and a finished, checked circuit | No |
-| `export_verilog` | Structural Verilog of the circuit (no flip-flops, counters or registers yet) | No |
-| `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, library parts, clocks and test sequences; auto-placed and wired | No |
-| `edit_circuit`, `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
+| `export_verilog` | Verilog of the circuit, including flip-flops, latches, counters and registers | No |
+| `create_circuit` | Create a circuit from gates, D/JK/T flip-flops, library parts, clocks, push-buttons, dip switches and test sequences; auto-placed and wired | No |
+| `edit_circuit` | Change gates, flip-flops, library parts, inputs or outputs in a copy of a circuit that the server created | No |
+| `set_test_sequence`, `rename_labels` | Write modified copies of a circuit | No |
 | `open_in_deeds` | Open a circuit in the DEEDS window | **Yes (Windows)** |
 | `deeds_report` | Run DEEDS's batch mode and return its component/authorship report | **Yes (Windows)** |
 | `verify_in_deeds` | Test a circuit in the real DEEDS program, out of sight: opens it, flips the switches, steps the clock and compares every output with the simulator. Returns pass, fail or incomplete | **Yes (Windows)** |
@@ -36,7 +37,10 @@ Only the last three need DEEDS. Everything else works anywhere Python runs, with
 
 **Parts that can be read, drawn, simulated and created:**
 
-- Gates: NOT, buffer, and AND, NAND, OR, NOR, XOR and XNOR with 2, 3, 4, 5, 6 or 8 inputs; the fixed High Level and Low Level.
+- Inputs: switches, clocks, push-buttons (1 while held down) and dip switches with 4 or 8 switches. The switches of a dip
+  switch `SW` are `SW.0` (the top one), `SW.1` and so on.
+- Gates: NOT, buffer, and AND, NAND, OR, NOR, XOR and XNOR with 2, 3, 4, 5, 6 or 8 inputs (`create_circuit`
+  builds wider ones from several gates); the fixed High Level and Low Level.
 - Flip-flops and latches: D, JK, T (made from a JK), E, SR, SR-latch and D-latch.
 - Counters: UCnt4, ECnt4, DCnt4, DCnt8, CntBCD, CntBQN (bi-quinary), Cnt4 and Cnt8.
 - Registers: PiPo, PiSo, SiPo and Univ, with 4 or 8 bits.
@@ -82,8 +86,8 @@ have the types `NOT`, `BUF`, `AND`, `NAND`, `OR`, `NOR`, `XOR` and `XNOR`. D, JK
 </details>
 
 LEDs, LED arrays and matrices, linear gauges, test points, and seven-segment and hexadecimal displays are recognised and ignored in simulation, because they drive nothing. **The other
-DEEDS components are only recognised by name**: bus versions, 3-state buffers, memories, converters, timers, dip switches,
-push-buttons and the like. A circuit with one of them can be read and drawn, but not simulated or created.
+DEEDS components are only recognised by name**: bus versions, 3-state buffers, memories, converters, timers and
+the like. A circuit with one of them can be read and drawn, but not simulated or created.
 
 ![A full adder drawn by render_circuit](https://raw.githubusercontent.com/maxellmilay/deeds-mcp/main/mcpb/screenshots/full-adder.png)
 
@@ -97,11 +101,13 @@ push-buttons and the like. A circuit with one of them can be read and drawn, but
   (`opens_in_deeds`; takes about a second), and its wiring is checked (`wiring_problems`). Set the environment variable
   `DEEDS_CHECK=0` to skip the DEEDS part.
 - **Run in DEEDS's animation and compared with the simulator** (`verify_in_deeds`): every gate kind and size, every part in the
-  list above, state machines with D, JK and T flip-flops, a 4-bit adder/subtractor and a ripple counter. Parts with many
+  list above, push-buttons, dip switches, state machines with D, JK and T flip-flops, a 4-bit adder/subtractor and a ripple counter. Parts with many
   inputs were tried with a sample of the input combinations, not all. `DEEDS_LIVE=1 pytest tests/test_animate.py` repeats most
   of this.
 - **Read from files saved by DEEDS:** the part code of each component and every pin position. Three large 32-bit PROMs are
   missing from the list of names.
+- **Verilog of circuits with memory** was run in Icarus Verilog for 160 random circuits and compared with the simulator. An
+  unknown enable, load or select input can give a known value in Verilog where the simulator says unknown.
 - Simulation is zero-delay: no gate timing or glitches.
 - The test suite builds circuits with the tools themselves (an adder/subtractor checked over all 512 input
   combinations, a BCD-to-7-segment decoder, latches and flip-flops) and needs no DEEDS installation.
@@ -220,14 +226,14 @@ python tools/build_mcpb.py            # Claude Desktop extension into dist/
 
 Releasing: bump the version in `pyproject.toml`, `src/deeds_mcp/__init__.py`, `mcpb/manifest.json` and `server.json`
 (a test checks they agree), add a `## <version>` section to `CHANGELOG.md`, then push a `v<version>` tag. The
-release workflow publishes to PyPI (using trusted publishing) and attaches the `.mcpb` to a GitHub release. To update
-the MCP registry listing afterwards, publish `server.json` with the registry's `mcp-publisher` tool. The registry
+release workflow publishes to PyPI (using trusted publishing) and attaches the `.mcpb` to a GitHub release. It then
+publishes `server.json` to the MCP registry, logged in as this repository. The registry
 checks that the `mcp-name` comment at the top of this README matches the name in `server.json`.
 
 ## Known limits
 
-- Gate-level circuits and D, JK and T flip-flops are supported. Other DEEDS parts are drawn as labelled boxes and
-  reported as unsupported.
+- DEEDS parts that are not in the list above are drawn as labelled boxes and reported as unsupported.
+- `edit_circuit` only changes files that DEEDS has not saved yet, because DEEDS puts authorship stamps in the files it saves.
 - Parts rotated by DEEDS (orientation 2 or 3) are drawn as plain boxes in schematics.
 - Layouts are automatic. Very large circuits (more than about 40 switches, or hundreds of gates) need a larger work area.
 - The `.pbs` format notes come from reverse engineering sample files. Other DEEDS versions may differ.

@@ -6,8 +6,8 @@ import re
 
 from .app import READS, mcp
 from .common import table_for
-from .library import verilog
-from .pbs import Circuit, MAX_INPUTS
+from .library import LIB, asynchronous, verilog, verilog_state
+from .pbs import FF_PINS, Circuit, MAX_INPUTS
 
 
 @mcp.tool(title="Compare circuits", annotations=READS)
@@ -65,54 +65,84 @@ def compare_circuits(path_a: str, path_b: str, output_a: str = "", output_b: str
 
 @mcp.tool(title="Export Verilog", annotations=READS)
 def export_verilog(path: str) -> str:
-    """Return the circuit as structural Verilog."""
+    """Return the circuit as Verilog: one module with gates, flip-flops and the logic of library parts.
+
+    Switches, push-buttons, dip switches and clocks become inputs named in_<label>, outputs out_<label>. Flip-flops and counters
+    start unknown (x), as in DEEDS, until something clears, presets or loads them. With clear and preset active together, clear wins here,
+    while the simulator reports an unknown output.
+    """
     c = Circuit(path)
     if c.unsupported:
-        raise ValueError("Cannot export: unsupported components present.")
-    if any(u not in c.comb_libs for u in c.libs):
-        raise ValueError("Cannot export: counters, registers and latches (library parts) are not supported by the Verilog export yet.")
-    if c.ffs or c.clocks:
-        raise ValueError("Cannot export: flip-flops and clocks are not supported by the Verilog export yet.")
-    ident = {}
-    used = set()
-    for prefix, group in (("in", c.inputs), ("out", c.outputs), ("g", c.gates)):
+        raise ValueError("Cannot export: unsupported components present: " + ", ".join(sorted({p.title for p in c.unsupported})))
+    ident, used = {}, set()
+
+    def fresh(base: str) -> str:
+        base = re.sub(r"[^A-Za-z0-9_]", "_", base.replace("'", "_n"))
+        while base in used:
+            base += "_"
+        used.add(base)
+        return base
+
+    for prefix, group in (("in_", c.inputs + c.clocks), ("out_", c.outputs), ("", c.gates)):
         for p in group:
-            base = p.name if prefix == "g" else f"{prefix}_{re.sub(r'[^A-Za-z0-9_]', '_', p.name)}"
-            while base in used:
-                base += "_"
-            used.add(base)
-            ident[p.id] = base
+            ident[p.id] = fresh(prefix + p.name)
+    literal = {c.net(u, 0): "1'b1" if u.kind == "LIB_LEVEL_HIGH" else "1'b0" for u in c.levels if 0 in u.links}
+    wires: dict = {}  # net -> the wire that carries an output of a flip-flop or library part
+    for f in c.ffs:
+        for pin, o in (("q", "Q"), ("qb", "QN")):
+            if (n := c.ff_net(f, pin)) is not None:
+                wires.setdefault(n, []).append(fresh(f"{f.name}_{o}"))
+    for u in c.libs:
+        for nm, _, _, d in LIB[u.code][4].values():
+            if d == "out" and (n := c.lib_net(u, nm)) is not None:
+                wires.setdefault(n, []).append(fresh(f"{u.name}_{nm}"))
 
-    def sig(net):
-        drv = c.sources(net)
-        if len(drv) > 1:
+    def sig(net) -> str:
+        names = [ident[p.id] for p in c.drivers.get(net, [])] + wires.get(net, []) + ([literal[net]] if net in literal else [])
+        if len(names) > 1:
             raise ValueError("Cannot export: outputs are shorted together.")
-        if net in lib_wires:
-            return lib_wires[net]
-        return ident[drv[0].id] if drv else "1'bx"
+        return names[0] if names else "1'bx"
 
-    lib_wires, lib_lines = {}, []
-    for u in c.comb_libs:
-        for nm, n in c.lib_pins[u.id]["out"].items():
-            if n is not None:
-                wire = f"{u.name}_{nm}".replace("'", "_n")
-                while wire in used:
-                    wire += "_"
-                used.add(wire)
-                lib_wires[n] = wire
-    for u in c.comb_libs:
-        pin = {k: sig(n) for k, n in c.lib_pins[u.id]["in"].items()}
-        for nm, n in c.lib_pins[u.id]["out"].items():
-            if n is None:
-                continue
-            lib_lines += [f"  wire {lib_wires[n]};", f"  assign {lib_wires[n]} = {verilog(u.kind, pin, nm)};"]
+    lines = []
+
+    def clock(name: str, signal: str) -> str:
+        """An edge needs a signal, not a constant."""
+        if "'b" not in signal:
+            return signal
+        lines.append(f"  wire {(w := fresh(name))} = {signal};")
+        return w
+
+    def assign(pins: dict) -> None:
+        for net, value in pins.items():
+            if net is not None:
+                lines.append(f"  assign {wires[net][0]} = {value};")
+
+    for f in c.ffs:
+        kind, edge = f.ff
+        pin = {nm: sig(c.ff_net(f, nm)) for nm in FF_PINS[kind] if nm not in ("q", "qb")}
+        reg = fresh(f"{f.name}_q")
+        events, chain = asynchronous(pin, "clr", "pr", reg, "1'b0", "1'b1")
+        sens = " or ".join([("posedge " if edge == "PET" else "negedge ") + clock(f"{f.name}_clk", pin["clk"]), *events])
+        new = pin["d"] if kind == "D" else f"{pin['j']} ? ({pin['k']} ? ~{reg} : 1'b1) : ({pin['k']} ? 1'b0 : {reg})"
+        lines += [f"  reg {reg};", f"  always @({sens}) {chain}{reg} <= {new};"]
+        assign({c.ff_net(f, "q"): reg, c.ff_net(f, "qb"): f"~{reg}"})
+    for u in c.libs:
+        pin = {nm: sig(c.lib_net(u, nm)) for nm, _, _, d in LIB[u.code][4].values() if d == "in"}
+        outs = {nm: c.lib_net(u, nm) for nm, _, _, d in LIB[u.code][4].values() if d == "out"}
+        if u in c.comb_libs:
+            assign({n: verilog(u.kind, pin, nm) for nm, n in outs.items()})
+            continue
+        if "Ck" in pin:
+            pin["Ck"] = clock(f"{u.name}_Ck", pin["Ck"])
+        text, value = verilog_state(u.kind, pin, fresh(f"{u.name}_q"))
+        lines += text
+        assign({n: value[nm] for nm, n in outs.items()})
 
     mod = re.sub(r"\W", "_", c.path.stem, flags=re.ASCII)
     mod = mod if re.match(r"[A-Za-z_]", mod) else "_" + mod
-    ports = [f"input {ident[i.id]}" for i in c.inputs] + [f"output {ident[o.id]}" for o in c.outputs]
-    lines = [f"module {mod}(", "  " + ",\n  ".join(ports), ");"]
-    lines += [f"  wire {ident[g.id]};" for g in c.gates]
-    lines += lib_lines
+    ports = [f"input {ident[i.id]}" for i in c.inputs + c.clocks] + [f"output {ident[o.id]}" for o in c.outputs]
+    head = [f"module {mod}(", "  " + ",\n  ".join(ports), ");"]
+    head += [f"  wire {name};" for name in [ident[g.id] for g in c.gates] + [w for names in wires.values() for w in names]]
     lines += [f"  {g.kind.lower()} u_{ident[g.id]}({', '.join([ident[g.id]] + [sig(n) for n in c.gate_nets(g)])});" for g in c.gates]
     lines += [f"  assign {ident[o.id]} = {sig(c.out_net(o))};" for o in c.outputs]
-    return "\n".join(lines + ["endmodule", ""])
+    return "\n".join(head + lines + ["endmodule", ""])

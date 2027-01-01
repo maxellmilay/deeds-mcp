@@ -355,3 +355,59 @@ def lib_state_outputs(kind: str, q, now: dict) -> dict:
     last = None if q is None or ud is None else q == (top if ud == 1 else 0)
     gate = now.get("Et") if "_CNT" in kind or kind.endswith(("BCD", "BQN")) else 1  # measured: Et = 0 holds TC at 0; En does not matter
     return {**_named("Q", _bits(q, width)), "TC": 0 if last is False or gate == 0 else None if last is None else gate}
+
+
+def asynchronous(pin: dict, clear: str, preset: str | None, reg: str, zero: str, one: str = "") -> tuple[list[str], str]:
+    """(signals to add to the sensitivity list, start of the if-chain) for active-low clear and preset pins; fixed ones are left out."""
+    events, chain = [], ""
+    for name, value in ((clear, zero), (preset, one)):
+        if name and pin[name] != "1'b1":
+            if "'b" not in pin[name]:
+                events.append(f"negedge {pin[name]}")
+            chain += f"if (!{pin[name]}) {reg} <= {value}; else "
+    return events, chain
+
+
+def verilog_state(kind: str, pin: dict, reg: str) -> tuple[list[str], dict[str, str]]:
+    """(lines, output pin name -> expression) for a part with memory. pin: input pin name -> signal, reg: name of its register."""
+    if kind.startswith(("LIB_FF", "LIB_LATCH")):
+        events, chain = asynchronous(pin, "CL'", "PR'", reg, "1'b0", "1'b1")
+        if kind.startswith("LIB_FF"):
+            edge = "negedge" if kind.endswith("_NET") else "posedge"
+            sens = " or ".join([edge + " " + pin["Ck"], *events])
+            body = f"  always @({sens}) {chain}if ({pin['E']}) {reg} <= {pin['D']};"
+        else:
+            new = pin.get("D") or f"({pin['S']} == {pin['R']}) ? ({pin['S']} ? 1'bx : {reg}) : {pin['S']}"
+            enable = pin.get("En", "1'b1")
+            body = f"  always @* {chain}if ({enable}) {reg} <= {new};"
+        return [f"  reg {reg};", body], {"Q": reg, "QN": f"~{reg}"}
+    n = _width(kind)
+    top = f"{reg}[{n - 1}:1]"
+    low = f"{reg}[{n - 2}:0]"
+    load = "{" + ", ".join(pin.get(f"P{i}", "") for i in range(n - 1, -1, -1)) + "}"
+    events, chain = asynchronous(pin, "CL'", None, reg, f"{n}'d0")
+    if kind.startswith("LIB_REGISTER"):
+        if "UNIV" in kind:
+            step = (f"case ({{{pin['S1']}, {pin['S0']}}}) 2'b01: {reg} <= {{{pin['InR']}, {top}}}; 2'b10: {reg} <= {{{low}, {pin['InL']}}}; "
+                    f"2'b11: {reg} <= {load}; default: {reg} <= {reg}; endcase")
+        elif "PISO" in kind:
+            step = f"if ({pin['LD']}) {reg} <= {load}; else if ({pin['E']}) {reg} <= {{1'b0, {top}}};"
+        else:
+            new = load if "PIPO" in kind else f"{{{pin['In']}, {top}}}"
+            step = f"if ({pin['E']}) {reg} <= {new};"
+        out = {"Q0": f"{reg}[0]"} if "PISO" in kind else {f"Q{i}": f"{reg}[{i}]" for i in range(n)}
+    else:
+        ud = pin.get("U/D'")
+        ten = kind.endswith(("BCD", "BQN"))
+        last = 12 if kind.endswith("BQN") else 9 if ten else (1 << n) - 1
+        if ten:
+            jump = f"{reg} == 4'd4 ? 4'd8 : " if kind.endswith("BQN") else ""
+            count = f"{reg} == 4'd{last} ? 4'd0 : {jump}{reg} + 4'd1"
+        else:
+            count = f"{ud} ? {reg} + {n}'d1 : {reg} - {n}'d1" if ud else f"{reg} + {n}'d1"
+        on = " & ".join(pin[e] for e in ("En", "Et") if e in pin)
+        step = (f"if ({pin['LD']}) {reg} <= {load}; else " if "LD" in pin else "") + (f"if ({on}) " if on else "") + f"{reg} <= {count};"
+        done = f"({ud} ? {reg} == {n}'d{last} : {reg} == {n}'d0)" if ud else f"({reg} == {n}'d{last})"
+        out = {f"Q{i}": f"{reg}[{i}]" for i in range(n)} | {"TC": done + (f" & {pin['Et']}" if "Et" in pin else "")}
+    sens = " or ".join([f"posedge {pin['Ck']}", *events])
+    return [f"  reg [{n - 1}:0] {reg};", f"  always @({sens}) {chain}{step}"], out

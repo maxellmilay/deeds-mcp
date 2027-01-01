@@ -35,6 +35,8 @@ connections at one point use a junction part.
 |---|---|
 | 0x0380 / 0x0390 | wire / junction |
 | 0x03B0 / 0x03A0 / 0x03E0 | input switch / clock / output |
+| 0x0FA0 | push-button |
+| 0x0AF0 / 0x0AB0 | dip switch with 4 / 8 switches |
 | 0x0A00 | text note; 0x09F0 is an annotation box that only holds a name |
 | 0x1000 / 0x1010 | buffer / NOT |
 | 0x1100, 0x1200, 0x1300, 0x1400, 0x1500, 0x7800 | AND, NAND, OR, NOR, XOR, XNOR (+0x10 per input: 0x1120 has 2; DEEDS has 2, 3, 4, 5, 6 and 8). 0x16n0 is not XNOR: DEEDS refuses to load it |
@@ -50,7 +52,8 @@ the components in the menus of DEEDS. The type number in the report of `DeedsDCS
 Relative to the part's (x, y); the screen scale is 5 pixels per grid unit.
 
 - Gate inputs at (x−2, y+dy); gate output at (x+14, y−4) (NOT and buffer: x+10). `GATE_PINS` in `writer.py` has the rows.
-- Switch and clock outputs at (x+14, y−4); an output's pin end at (X−6, Y−4).
+- The outputs of a dip switch with n switches: pin k at (x+12, y−2(n−k)), so pin 0 is the top one.
+- Switch, push-button and clock outputs at (x+14, y−4); an output's pin end at (X−6, Y−4).
 - Flip-flop pins: CLK (−2, −6), D or J (−2, −10), K (−2, −2), PR (+6, −14), CLR (+6, +2), Q (+14, −10), Q̄ (+14, −2).
 - Library part pin maps are in `src/deeds_mcp/library.py` (`_parts`).
 

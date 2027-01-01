@@ -1,7 +1,7 @@
 """Checks on where things are drawn. The reader follows stored links, so it cannot see wires that touch on the page."""
 from __future__ import annotations
 
-from deeds_mcp.pbs import CLOCK, INPUT, JUNCTION, BUF, LIB, NOT, OUTPUT, WIRE, Circuit
+from deeds_mcp.pbs import BUTTON, CLOCK, DIPS, INPUT, JUNCTION, BUF, LIB, NOT, OUTPUT, WIRE, Circuit
 from deeds_mcp.writer import FF_IN, FF_OUT, GATE_PINS
 
 
@@ -11,12 +11,16 @@ def body(p):
         return p.x, p.y - 12, p.x + 12, p.y
     if p.code in LIB:
         return p.x, p.y - LIB[p.code][3] + 2, p.x + LIB[p.code][2], p.y
+    if p.code in DIPS:
+        return p.x, p.y - 2 * DIPS[p.code] - 2, p.x + 10, p.y
     rows = [dy for _, dy in GATE_PINS[p.fan_in]] if p.fan_in > 1 else [0]
     return p.x, p.y + min(-8, *rows), p.x + (8 if p.fan_in == 1 else 12), p.y + max(0, *rows)
 
 
 def pin_positions(p):
-    if p.code in (INPUT, CLOCK):
+    if p.code in DIPS:
+        return {k: (p.x + 12, p.y - 2 * (DIPS[p.code] - k)) for k in range(DIPS[p.code])}
+    if p.code in (INPUT, CLOCK, BUTTON):
         return {0: (p.x + 14, p.y - 4)}
     if p.code == OUTPUT:
         return {1: (p.x - 6, p.y - 4)}

@@ -12,7 +12,9 @@ from deeds_mcp.pbs import LIB, Circuit, lib_def
 def random_circuit(rnd, size):
     """Gates and flip-flops with random sources; some gate inputs feed back from later parts."""
     inputs, clocks = [f"I{k}" for k in range(rnd.randint(1, 8))], ["CK"] if rnd.random() < 0.6 else []
-    gates, ffs, parts, nets = [], [], [], inputs + clocks
+    buttons = [f"B{k}" for k in range(rnd.choice([0, 0, 1, 2]))]
+    dips = {f"SW{k}": rnd.choice([4, 8]) for k in range(rnd.choice([0, 0, 1, 2]))}
+    gates, ffs, parts, nets = [], [], [], inputs + clocks + buttons + [f"{s}.{k}" for s, n in dips.items() for k in range(n)]
     mix = rnd.choice([["gate"], ["gate", "gate", "ff"], ["gate", "gate", "ff", "lib"]])
     kinds = [("gate" if kind == "ff" and not clocks else kind, f"p{k}") for k in range(size) for kind in [rnd.choice(mix)]]
     types = {n: rnd.choice(list(writer.LIB_TYPES)) for k, n in kinds if k == "lib"}
@@ -36,7 +38,7 @@ def random_circuit(rnd, size):
             ffs.append(f)
             nets = nets + [f"{name}.Q", f"{name}.QN"]
     outputs = {f"O{k}": rnd.choice(nets) for k in range(rnd.randint(1, 6))}
-    return inputs, gates, outputs, {"clocks": clocks, "flipflops": ffs, "parts": parts}
+    return inputs, gates, outputs, {"clocks": clocks, "flipflops": ffs, "parts": parts, "buttons": buttons, "dip_switches": dips}
 
 
 def connections(path, names):
@@ -67,12 +69,16 @@ def check(path, inputs, gates, outputs, **kw):
     want |= {f["name"]: {k: v for k, v in f.items() if k not in ("name", "type", "edge")} for f in kw.get("flipflops", [])}
     want |= {u["name"]: u["pins"] for u in kw.get("parts", [])}
     want |= {f"output {o}": s for o, s in outputs.items()}
-    got = connections(str(path), made["names_in_file"])
-    for f in kw.get("flipflops", []):
-        for pin in {"PR", "CLR"} - set(f):
-            assert got[f["name"]].pop(pin) == "HIGH"
-    assert got == want
-    assert made["inputs"] == inputs and made["outputs"] == list(outputs)  # the order gives truth tables their meaning
+    edited = path.with_name(path.stem + "-edited.pbs")  # editing nothing must keep every connection
+    renamed = writer.edit_circuit(str(path), str(edited))["names_in_file"]
+    assert problems(edited) == []
+    for file, names in ((path, made["names_in_file"]), (edited, {k: renamed[v] for k, v in made["names_in_file"].items()})):
+        got = connections(str(file), names)
+        for f in kw.get("flipflops", []):
+            for pin in {"PR", "CLR"} - set(f):
+                assert got[f["name"]].pop(pin) == "HIGH"
+        assert got == want
+    assert made["inputs"] == inputs + kw.get("buttons", []) + [f"{s}.{k}" for s, n in kw.get("dip_switches", {}).items() for k in range(n)] and made["outputs"] == list(outputs)  # the order gives truth tables their meaning
     return made
 
 

@@ -41,6 +41,8 @@ def read_circuit(path: str) -> dict:
         "file": c.path.name,
         "format_version": c.version,
         "inputs": [i.name for i in c.inputs],
+        "push_buttons": [i.name for i in c.inputs if i.kind == "BUTTON"],
+        "dip_switches": [p.name for p in c.dips],
         "clocks": [k.name for k in c.clocks],
         "flip_flops": [ff_info(f) for f in c.ffs],
         "outputs": [{"name": o.name, "at": [o.x, o.y], "driven_by": src(c.out_net(o)), "depends_on": [i.name for i in c.cone(o)[0]]} for o in c.outputs],
@@ -89,7 +91,9 @@ def check_circuit(path: str) -> dict:
             text = f"{lib_def(u)[1]} {u.name} at ({u.x},{u.y}): {nm} is not connected, which is read as unknown"
             (issues if nm in ("Ck", "CL'", "PR'") and not c.unsupported else notes).append(text)
     for i in c.inputs + c.clocks:
-        if not i.links:
+        if not i.links and i.kind.startswith("DIP") and any(j.links for j in c.inputs if j.code == i.code and j.owner is i.owner):
+            notes.append(f"Switch {i.name} of a dip switch is not used")
+        elif not i.links:
             issues.append(f"{'Clock' if i.kind == 'CLOCK' else 'Input'} {i.name}: not connected")
     for drv in c.drivers.values():
         if len(drv) > 1:
