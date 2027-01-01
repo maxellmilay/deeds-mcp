@@ -185,12 +185,10 @@ def test_parts_are_checked(tmp_path):
     assert make(type="MUX 2-1", pins={"I0": "A", "I1": "A", "S0": "A"})["wiring_problems"] == []
 
 
-def test_verilog_export_and_edit_refuse_counters(tmp_path):
+def test_edit_refuses_labels_it_cannot_write(tmp_path):
     f = tmp_path / "cnt.pbs"
     f.write_bytes(gen_lib.build_lib_probe(CNT4, {}))
-    with pytest.raises(ValueError, match="library parts"):
-        compare_export.export_verilog(str(f))
-    with pytest.raises(ValueError, match="can't be rewritten"):
+    with pytest.raises(ValueError, match="Label"):
         writer.edit_circuit(str(f), str(tmp_path / "new.pbs"))
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- `edit_circuit` works on every circuit the server creates: it can add, change and remove flip-flops, library parts, clocks,
+  push-buttons and dip switches, change single pins of an existing part, and replace test sequences and the clock period.
+- Push-buttons and dip switches (4 and 8 switches) can be read, drawn, simulated, created, and operated by
+  `verify_in_deeds`. The switches of a dip switch `SW` are the inputs `SW.0` (the top one), `SW.1`, ...
+- `export_verilog` exports circuits with flip-flops, clocks, latches, counters and registers.
+- `create_circuit` and `edit_circuit` accept gates with any number of inputs from 2. DEEDS has no gates with 7 or more than 8
+  inputs, so these are built from several gates.
+- `read_circuit` lists `push_buttons` and `dip_switches`.
+- The release workflow updates the MCP registry by itself.
+
 ## 0.4.0
 
 New tools:

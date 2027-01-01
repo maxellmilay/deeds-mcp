@@ -20,7 +20,7 @@ from .analysis import check_circuit
 from .app import RUNS_DEEDS, mcp
 from .common import new_png
 from .desktop import batch_report, circuit_file, deeds_exe, hidden_process
-from .pbs import Circuit, show
+from .pbs import BUTTON, DIPS, Circuit, show
 from .sim import run_circuit
 
 MAX_STEPS = 200
@@ -32,6 +32,7 @@ class Refused(ValueError):
 
 # Centre of a part's icon in pixels inside the drawing area, from its position in the file (5 pixels per grid unit).
 SWITCH, SINK = (87, 47), (77, 47)
+LEVER = 81, 67  # of a dip switch; its y is that of the pin
 PLAY = 403, 11  # the button that starts the animation, relative to the first toolbar
 
 
@@ -90,6 +91,11 @@ class Window:
     def click(self, h: int, x: int, y: int) -> None:
         for message, buttons in ((0x200, 0), (0x201, 1), (0x202, 0)):  # mouse move, left button down, up
             self.user.PostMessageW(h, message, buttons, (y & 0xFFFF) << 16 | x & 0xFFFF)
+
+    def mouse(self, h: int, x: int, y: int, down: bool) -> None:
+        """Press the left mouse button at x, y, or let it go."""
+        for message, held in ((0x200, 0), (0x201, 1)) if down else ((0x202, 0),):
+            self.user.PostMessageW(h, message, held, (y & 0xFFFF) << 16 | x & 0xFFFF)
 
     def resize(self, h: int, width: int, height: int) -> None:
         self.user.ShowWindow(h, 1)  # it starts maximised
@@ -192,8 +198,13 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
     def outputs(im: Image.Image) -> dict[str, str]:
         return {o.name: digit(im, 5 * o.x + SINK[0], 5 * o.y + SINK[1]) for o in c.outputs}
 
+    def spot(p) -> tuple[int, int]:
+        """Where to click a switch, button, clock or one switch of a dip switch."""
+        dx, dy = LEVER if p.code in DIPS else SWITCH
+        return 5 * p.x + dx, 5 * p.y + dy
+
     def icon(im: Image.Image, p) -> bytes:
-        x, y = 5 * p.x + SWITCH[0], 5 * p.y + SWITCH[1]
+        x, y = spot(p)
         return im.crop((x - 12, y - 12, x + 20, y + 12)).tobytes()
 
     stop = time.monotonic() + 20
@@ -232,13 +243,29 @@ def play(w: Window, c: Circuit, steps: list[dict[str, int]], expected: list[dict
     parts = {p.name: p for p in c.inputs + c.clocks}
     im, got = settled(expected[0])
     log.append(got)
+    idle = {p.name: icon(im, p) for p in c.inputs if p.code == BUTTON}
+
+    def push(p, value: int) -> None:
+        """A push-button is 1 while it is held down. If something else is clicked meanwhile, it looks released but stays at 1, and DEEDS
+        ignores the release; it also ignores one that follows the press at once. So press it again, and hold it briefly."""
+        w.mouse(canvas, *spot(p), True)
+        wait(lambda: icon(look(), p) != idle[p.name], 4, f"DEEDS did not react to pressing {p.name}.")
+        time.sleep(0.1)
+        if not value:
+            w.mouse(canvas, *spot(p), False)
+            wait(lambda: icon(look(), p) == idle[p.name], 4, f"DEEDS did not react to releasing {p.name}.")
+
     for step, want in zip(steps, expected[1:]):
         for name, value in step.items():
             if value == level[name]:
                 continue
             p, before = parts[name], icon(im, parts[name])
+            if p.code == BUTTON:
+                push(p, value)
+                level[name] = value
+                continue
             for _ in range(2):
-                w.click(canvas, 5 * p.x + SWITCH[0], 5 * p.y + SWITCH[1])
+                w.click(canvas, *spot(p))
                 stop = time.monotonic() + 4  # patient, because a second click after a slow first one would undo it
                 while (changed := icon(look(), p) != before) is False and time.monotonic() < stop:
                     time.sleep(0.02)

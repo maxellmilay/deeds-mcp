@@ -13,6 +13,8 @@ from .library import LIB, is_comb, lib_comb
 WIRE, JUNCTION, INPUT, OUTPUT, TEXT, NOT = 0x0380, 0x0390, 0x03B0, 0x03E0, 0x0A00, 0x1010
 BUF = 0x1000
 CLOCK = 0x03A0
+BUTTON = 0x0FA0  # 1 while it is held down
+DIPS = {0x0AF0: 4, 0x0AB0: 8}  # dip switches: part code -> number of switches; pin 0 is the top one
 # Flip-flop part codes, read from a DEEDS sample file: (kind, active clock edge).
 FFS = {0x2100: ("D", "PET"), 0x2110: ("D", "NET"), 0x2150: ("JK", "PET"), 0x2160: ("JK", "NET")}
 FF_PINS = {"D": {"clk": 1, "d": 2, "pr": 4, "clr": 5, "q": 6, "qb": 7},
@@ -26,7 +28,7 @@ MAX_INPUTS = 12
 
 def kind_of(code: int) -> tuple[str, int]:
     """Type code -> (kind, number of gate inputs)."""
-    fixed = {WIRE: "WIRE", JUNCTION: "JUNCTION", INPUT: "INPUT", OUTPUT: "OUTPUT", TEXT: "TEXT"}
+    fixed = {WIRE: "WIRE", JUNCTION: "JUNCTION", INPUT: "INPUT", OUTPUT: "OUTPUT", TEXT: "TEXT", BUTTON: "BUTTON", **{k: f"DIP_{n}" for k, n in DIPS.items()}}
     if code in fixed:
         return fixed[code], 0
     if code in (NOT, BUF):
@@ -197,19 +199,32 @@ class Circuit:
                 if back != (pin, p.code, p.id):
                     self.warnings.append(f"Link {p.id:X}.{pin} -> {fid:X}.{fpin} is not mirrored.")
                 parent[find(node(p, pin))] = find(node(q, fpin))
+        # Each switch of a dip switch becomes an input of its own, with an id between those of real parts.
+        self.dips = self.of("DIP_4", "DIP_8")
+        dip_inputs = []
+        for p in self.dips:
+            for k in range(DIPS[p.code]):
+                i = Part(p.code, p.id + k + 1, p.x, p.y - 2 * (DIPS[p.code] - k), links={0: p.links[k]} if k in p.links else {})
+                i.seq, i.period_ns, i.orient, i.geom, i.owner, i.bit = None, None, 0, None, p, k
+                dip_inputs.append(i)
+                if k in p.links:
+                    parent[find((i.id, 0))] = find((p.id, k))
         self.net = lambda p, pin: find(node(p, pin))
 
         counts: dict[str, int] = {}
-        ios = self.of("INPUT", "OUTPUT", "CLOCK")
+        ios = self.of("INPUT", "OUTPUT", "CLOCK", "BUTTON", "DIP_4", "DIP_8")
         for p in ios:
             counts[p.label] = counts.get(p.label, 0) + 1
         for p in ios:
             unique = p.label and counts[p.label] == 1
             p.name = p.label if unique else f"{p.label or p.kind}@{p.id:X}"
+        for i in dip_inputs:
+            i.name = f"{i.owner.name}.{i.bit}"
         for i, p in enumerate(self.of(*GATE_KINDS), 1):
             p.name = f"g{i}"
 
-        self.inputs, self.outputs = self.of("INPUT"), self.of("OUTPUT")
+        self.inputs = sorted(self.of("INPUT", "BUTTON") + dip_inputs, key=lambda p: (p.y, p.x))
+        self.outputs = self.of("OUTPUT")
         self.gates = self.of(*GATE_KINDS)
         self.unsupported = [p for p in self.parts.values() if p.kind.startswith("UNSUPPORTED")]
         self.displays = [p for p in self.parts.values() if p.kind.startswith("DISPLAY")]
@@ -292,7 +307,7 @@ class Circuit:
                     fb = True
                 if drv.id in state:
                     continue
-                if drv.code in (INPUT, CLOCK):
+                if drv.code in (INPUT, CLOCK, BUTTON, *DIPS):
                     state[drv.id] = 2
                     ins.append(drv)
                     continue

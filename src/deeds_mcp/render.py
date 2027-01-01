@@ -6,7 +6,7 @@ import math
 
 from .app import WRITES_NEW_FILE, mcp
 from .library import LIB, side
-from .pbs import Circuit, GATE_KINDS, Part
+from .pbs import DIPS, Circuit, GATE_KINDS, Part
 
 
 # ---------------------------------------------------------------- schematic drawing
@@ -73,6 +73,16 @@ def _part_shapes(part: Part) -> list:
     elif kind == "INPUT":
         out += [("rect", x, y - 8, 12, 8), ("rect", x + 2, y - 7, 3, 6), ("line", x + 12, y - 4, x + 14, y - 4)]
         out.append(("text", x, y - 9.5, label, "start", 2.8))
+    elif kind == "BUTTON":
+        out += [("rect", x, y - 8, 12, 8), ("circle", x + 4, y - 4, 2.2), ("line", x + 12, y - 4, x + 14, y - 4)]
+        out.append(("text", x, y - 9.5, label, "start", 2.8))
+    elif kind.startswith("DIP"):
+        n = DIPS[part.code]
+        out += [("rect", x, y - 2 * n - 2, 10, 2 * n + 2)]
+        for k in range(n):
+            py = y - 2 * (n - k)
+            out += [("rect", x + 1, py - 0.7, 5, 1.4), ("line", x + 10, py, x + 12, py), ("text", x + 8, py + 0.6, str(k), "middle", 1.6)]
+        out.append(("text", x, y - 2 * n - 3.5, label, "start", 2.8))
     elif kind == "CLOCK":
         out += [("rect", x, y - 8, 12, 8), ("poly", [(x + 2, y - 2), (x + 2, y - 6), (x + 6, y - 6), (x + 6, y - 2), (x + 10, y - 2), (x + 10, y - 6)], False),
                 ("line", x + 12, y - 4, x + 14, y - 4)]
